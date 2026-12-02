@@ -20,10 +20,10 @@ class Program
                 case "1": ShowAbout(); Pause(); break;
                 case "2": ShowCustomRideCalculation(); Pause(); break;
                 case "3": ShowCustomFareTable(); Pause(); break;
-                case "4": ShowShiftLoadSummary(); Pause(); break;
+                case "4": ShowDriversWorkloadTable(); Pause(); break;
                 case "0": running = false; break;
                 default:
-                    Console.WriteLine("Немає такого пункту меню.");
+                    Console.WriteLine("Немає такого пункту.");
                     Pause();
                     break;
             }
@@ -35,8 +35,8 @@ class Program
         Console.WriteLine("=== Служба таксі ===");
         Console.WriteLine("1 — про програму");
         Console.WriteLine("2 — розрахунок вартості поїздки");
-        Console.WriteLine("3 — таблиця вартості за дистанцією (табулювання)");
-        Console.WriteLine("4 — завантаженість зміни водія у відсотках");
+        Console.WriteLine("3 — таблиця вартості поїздки (табулювання)");
+        Console.WriteLine("4 — таблиця завантаженості водіїв за зміну");
         Console.WriteLine("0 — вихід");
         Console.Write("Ваш вибір: ");
     }
@@ -107,7 +107,7 @@ class Program
         return baseBoarding + distanceKm * ratePerKm + waitingMinutes * waitingRate;
     }
 
-    static double CalculateShiftLoadPercent(int completedRides, int plannedRides)
+    static double CalculateLoadPercent(int completedRides, int plannedRides)
     {
         if (plannedRides <= 0)
             return 0.0;
@@ -116,12 +116,13 @@ class Program
 
     static void ShowCustomRideCalculation()
     {
-        double distance = ReadDouble("Введіть дистанцію поїздки, км (0.5..500): ", 0.5, 500.0);
-        double rate = ReadDouble("Введіть тариф за 1 км, грн (5..100): ", 5.0, 100.0);
-        int waitMin = ReadInt("Введіть час простою/очікування, хв (0..180): ", 0, 180);
+        double boarding = ReadDouble("Вартість подачі авто, грн (20..200): ", 20.0, 200.0);
+        double distance = ReadDouble("Дистанція поїздки, км (0.5..500): ", 0.5, 500.0);
+        double rate = ReadDouble("Тариф за 1 км, грн (5..100): ", 5.0, 100.0);
+        int waitMin = ReadInt("Час очікування, хв (0..180): ", 0, 180);
 
-        double total = CalculateRideCost(50.0, distance, rate, waitMin, 3.5);
-        Console.WriteLine($"Вартість поїздки становить: {total:F2} грн");
+        double total = CalculateRideCost(boarding, distance, rate, waitMin, 3.5);
+        Console.WriteLine($"Підсумкова вартість поїздки: {total:F2} грн");
     }
 
     static void ShowCustomFareTable()
@@ -141,24 +142,44 @@ class Program
             return;
         }
 
-        Console.WriteLine("\n=== Таблиця вартості поїздки ===");
-        Console.WriteLine($"{"Дистанція, км",15} | {"Економ, грн",14} | {"Комфорт, грн",14}");
-        Console.WriteLine(new string('-', 49));
+        Console.WriteLine("\n=== Таблиця вартості поїздки за дистанцією ===");
+        Console.WriteLine($"{"Дистанція, км",15} | {"Економ, грн",14} | {"Комфорт, грн",14} | {"Бізнес, грн",14}");
+        Console.WriteLine(new string('-', 66));
 
         for (double km = startKm; km <= endKm + 1e-9; km += stepKm)
         {
-            double economCost = CalculateRideCost(45.0, km, 12.0, 0.0, 3.0);
-            double comfortCost = CalculateRideCost(65.0, km, 16.0, 0.0, 4.0);
-            Console.WriteLine($"{km,15:F2} | {economCost,14:F2} | {comfortCost,14:F2}");
+            double econom = CalculateRideCost(45.0, km, 12.0, 0.0, 3.0);
+            double comfort = CalculateRideCost(65.0, km, 16.0, 0.0, 4.0);
+            double business = CalculateRideCost(95.0, km, 22.0, 0.0, 5.0);
+            Console.WriteLine($"{km,15:F2} | {econom,14:F2} | {comfort,14:F2} | {business,14:F2}");
         }
     }
 
-    static void ShowShiftLoadSummary()
+    static void ShowDriversWorkloadTable()
     {
-        int planned = ReadInt("Планова кількість замовлень за зміну (1..50): ", 1, 50);
-        int completed = ReadInt("Фактично виконано замовлень (0..60): ", 0, 60);
+        int driversCount = ReadInt("Кількість екіпажів на лінії (1..10): ", 1, 10);
+        int plannedRides = ReadInt("План замовлень на один екіпаж за зміну (1..40): ", 1, 40);
 
-        double percent = CalculateShiftLoadPercent(completed, planned);
-        Console.WriteLine($"Виконання плану зміни: {percent:F1}%");
+        PrintDriversTable(driversCount, plannedRides);
+    }
+
+    static void PrintDriversTable(int driversCount, int plannedRides)
+    {
+        if (driversCount <= 0)
+        {
+            Console.WriteLine("Немає даних для виведення.");
+            return;
+        }
+
+        Console.WriteLine("\n=== Завантаженість екіпажів за зміну ===");
+        Console.WriteLine($"{"Екіпаж №",10} | {"План",8} | {"Виконано",10} | {"Завантаженість, %",18}");
+        Console.WriteLine(new string('-', 55));
+
+        for (int i = 1; i <= driversCount; i++)
+        {
+            int completed = (i * 3 + 5) % (plannedRides + 3);
+            double loadPercent = CalculateLoadPercent(completed, plannedRides);
+            Console.WriteLine($"{i,10} | {plannedRides,8} | {completed,10} | {loadPercent,17:F1}%");
+        }
     }
 }
