@@ -18,6 +18,8 @@ class Program
             switch (choice)
             {
                 case "1": ShowAbout(); Pause(); break;
+                case "2": ShowSingleRideCalculation(); Pause(); break;
+                case "3": PrintFareTable(1.0, 10.0, 1.5); Pause(); break;
                 case "0": running = false; break;
                 default:
                     Console.WriteLine("Немає такого пункту меню.");
@@ -31,6 +33,8 @@ class Program
     {
         Console.WriteLine("=== Служба таксі ===");
         Console.WriteLine("1 — про програму");
+        Console.WriteLine("2 — розрахунок вартості однієї поїздки");
+        Console.WriteLine("3 — таблиця вартості за дистанцією (табулювання)");
         Console.WriteLine("0 — вихід");
         Console.Write("Ваш вибір: ");
     }
@@ -54,5 +58,37 @@ class Program
         Console.WriteLine("  - distanceKm (double) — дистанція поїздки у кілометрах;");
         Console.WriteLine("  - fare (double) — вартість поїздки у гривнях;");
         Console.WriteLine("  - rideDate (DateTime) — дата та час замовлення.");
+    }
+
+    static double CalculateRideCost(double baseBoarding, double distanceKm, double ratePerKm, double waitingMinutes, double waitingRate)
+    {
+        return baseBoarding + distanceKm * ratePerKm + waitingMinutes * waitingRate;
+    }
+
+    static void ShowSingleRideCalculation()
+    {
+        double cost = CalculateRideCost(50.0, 8.5, 14.0, 4.0, 3.0);
+        Console.WriteLine("=== Розрахунок поїздки (8.5 км, очікування 4 хв) ===");
+        Console.WriteLine($"Підсумкова вартість: {cost:F2} грн");
+    }
+
+    static void PrintFareTable(double startKm, double endKm, double stepKm)
+    {
+        if (stepKm <= 0 || startKm > endKm)
+        {
+            Console.WriteLine("Некоректні межі або крок табулювання.");
+            return;
+        }
+
+        Console.WriteLine("=== Таблиця вартості поїздки (тариф «Стандарт») ===");
+        Console.WriteLine($"{"Дистанція, км",15} | {"Економ, грн",14} | {"Комфорт, грн",14}");
+        Console.WriteLine(new string('-', 49));
+
+        for (double km = startKm; km <= endKm + 1e-9; km += stepKm)
+        {
+            double economCost = CalculateRideCost(45.0, km, 12.0, 0.0, 3.0);
+            double comfortCost = CalculateRideCost(65.0, km, 16.0, 0.0, 4.0);
+            Console.WriteLine($"{km,15:F2} | {economCost,14:F2} | {comfortCost,14:F2}");
+        }
     }
 }
