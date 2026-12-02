@@ -1,0 +1,58 @@
+using System;
+using System.Text;
+
+class Program
+{
+    static void Main(string[] args)
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        bool running = true;
+
+        while (running)
+        {
+            Console.Clear();
+            ShowMenu();
+            string? choice = Console.ReadLine();
+            Console.WriteLine();
+
+            switch (choice)
+            {
+                case "1": ShowAbout(); Pause(); break;
+                case "0": running = false; break;
+                default:
+                    Console.WriteLine("Немає такого пункту меню.");
+                    Pause();
+                    break;
+            }
+        }
+    }
+
+    static void ShowMenu()
+    {
+        Console.WriteLine("=== Служба таксі ===");
+        Console.WriteLine("1 — про програму");
+        Console.WriteLine("0 — вихід");
+        Console.Write("Ваш вибір: ");
+    }
+
+    static void Pause()
+    {
+        Console.WriteLine();
+        Console.Write("Натисніть Enter, щоб продовжити...");
+        Console.ReadLine();
+    }
+
+    static void ShowAbout()
+    {
+        Console.WriteLine("=== Про програму ===");
+        Console.WriteLine("Тема проєкту: Служба таксі");
+        Console.WriteLine("Головна сутність: Поїздка (Ride)");
+        Console.WriteLine("Поля сутності та їх типи:");
+        Console.WriteLine("  - id (int) — унікальний номер поїздки;");
+        Console.WriteLine("  - route (string) — маршрут (звідки — куди);");
+        Console.WriteLine("  - categoryId (int) — код тарифної категорії;");
+        Console.WriteLine("  - distanceKm (double) — дистанція поїздки у кілометрах;");
+        Console.WriteLine("  - fare (double) — вартість поїздки у гривнях;");
+        Console.WriteLine("  - rideDate (DateTime) — дата та час замовлення.");
+    }
+}
