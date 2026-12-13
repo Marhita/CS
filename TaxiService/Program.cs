@@ -234,11 +234,12 @@ class Program
     }
 
     // Редагування всіх полів, крім незмінного номера
-    static void EditRide(int[] ids, string[] drivers,
+    static void EditRide(int currentUser, int[] ids, string[] drivers,
         DateTime[] dates, string[] pickupAddresses,
         string[] destinationAddresses, double[] distances,
         double[] rates, int[] paymentIds, int rideCount)
     {
+        if (!RequireAdmin(currentUser)) return;
         if (rideCount == 0)
         {
             Console.WriteLine("Поїздок поки немає.");
@@ -270,11 +271,12 @@ class Program
     }
 
     // Видалення поїздки за номером зі зсувом усіх масивів
-    static void DeleteRide(int[] ids, string[] drivers,
+    static void DeleteRide(int currentUser, int[] ids, string[] drivers,
         DateTime[] dates, string[] pickupAddresses,
         string[] destinationAddresses, double[] distances,
         double[] rates, int[] paymentIds, ref int rideCount)
     {
+        if (!RequireAdmin(currentUser)) return;
         if (rideCount == 0)
         {
             Console.WriteLine("Поїздок поки немає.");
@@ -430,6 +432,198 @@ class Program
         }
     }
 
+    // Навчальна сутність «Користувач» (фіксовані паралельні масиви).
+    const int UserCapacity = 100;
+    const string AdminRole = "адміністратор";
+    const string UserRole = "користувач";
+    static int[] userIds = new int[UserCapacity];
+    static string[] logins = new string[UserCapacity];
+    static int[] hashes = new int[UserCapacity];
+    static string[] fullNames = new string[UserCapacity];
+    static string[] roles = new string[UserCapacity];
+    static bool[] userActive = new bool[UserCapacity];
+    static int userCount = 0;
+    static int nextUserId = 1;
+
+    // Навчальний відбиток, НЕ криптографічний захист.
+    static int PasswordHash(string password)
+    {
+        int hash = 7;
+        unchecked
+        {
+            for (int i = 0; i < password.Length; i++)
+                hash = hash * 31 + (int)password[i];
+        }
+        return hash;
+    }
+
+    static string ReadPassword(string prompt)
+    {
+        Console.Write(prompt);
+        StringBuilder password = new StringBuilder();
+        while (true)
+        {
+            ConsoleKeyInfo key = Console.ReadKey(true);
+            if (key.Key == ConsoleKey.Enter)
+            {
+                Console.WriteLine();
+                return password.ToString();
+            }
+            if (key.Key == ConsoleKey.Backspace)
+            {
+                if (password.Length > 0)
+                {
+                    password.Length--;
+                    Console.Write("\b \b");
+                }
+            }
+            else if (!char.IsControl(key.KeyChar))
+            {
+                password.Append(key.KeyChar);
+                Console.Write("*");
+            }
+        }
+    }
+
+    static int FindUser(string login)
+    {
+        for (int i = 0; i < userCount; i++)
+            if (string.Equals(logins[i], login, StringComparison.OrdinalIgnoreCase))
+                return i;
+        return -1;
+    }
+
+    static bool ValidLogin(string login)
+    {
+        if (login.Length < 3 || login.Length > 20) return false;
+        foreach (char c in login)
+            if (char.IsWhiteSpace(c) || char.IsControl(c)) return false;
+        return true;
+    }
+
+    static void AddUser(string login, string name, string password, string role)
+    {
+        userIds[userCount] = nextUserId++;
+        logins[userCount] = login;
+        fullNames[userCount] = name;
+        hashes[userCount] = PasswordHash(password);
+        roles[userCount] = role;
+        userActive[userCount] = true;
+        userCount++;
+    }
+
+    static void InitializeUsers()
+    {
+        if (userCount == 0)
+        {
+            // Демонстраційний обліковий запис тільки для навчального проєкту.
+            AddUser("admin", "Адміністратор", "admin123", AdminRole);
+            Console.WriteLine("Навчальний адміністратор: admin / admin123");
+        }
+    }
+
+    static bool Register()
+    {
+        if (userCount >= UserCapacity)
+        {
+            Console.WriteLine("Сховище користувачів заповнене.");
+            return false;
+        }
+        Console.Write("Логін (3–20 символів, без пробілів): ");
+        string login = Console.ReadLine() ?? "";
+        if (!ValidLogin(login) || FindUser(login) >= 0)
+        {
+            Console.WriteLine("Некоректний або вже зайнятий логін.");
+            return false;
+        }
+        string password = ReadPassword("Пароль (мінімум 4 символи): ");
+        if (password.Length < 4)
+        {
+            Console.WriteLine("Пароль закороткий.");
+            return false;
+        }
+        string name = ReadText("Прізвище та ім'я: ", true);
+        AddUser(login, name, password, UserRole);
+        Console.WriteLine("Користувача створено. Тепер увійдіть.");
+        return true;
+    }
+
+    static int Login()
+    {
+        Console.Write("Логін: ");
+        string login = (Console.ReadLine() ?? "").Trim();
+        string password = ReadPassword("Пароль: ");
+        int index = FindUser(login);
+        if (index >= 0 && userActive[index] && hashes[index] == PasswordHash(password))
+            return index;
+        Console.WriteLine("Неправильний логін або пароль.");
+        return -1;
+    }
+
+    static int AuthenticationMenu()
+    {
+        while (true)
+        {
+            Console.WriteLine("\n=== Служба таксі: вхід ===");
+            Console.WriteLine("1 — Увійти");
+            Console.WriteLine("2 — Зареєструватися");
+            Console.WriteLine("0 — Вихід");
+            int choice = ReadInt("Ваш вибір: ", 0, 2);
+            if (choice == 0) return -1;
+            if (choice == 2) Register();
+            else
+            {
+                int index = Login();
+                if (index >= 0) return index;
+            }
+        }
+    }
+
+    static bool RequireAdmin(int user)
+    {
+        if (user >= 0 && user < userCount && userActive[user] && roles[user] == AdminRole)
+            return true;
+        Console.WriteLine("Доступ заборонено: потрібна роль адміністратора.");
+        return false;
+    }
+
+    static void ChangePassword(int user)
+    {
+        if (user < 0 || user >= userCount || !userActive[user]) return;
+        string oldPassword = ReadPassword("Поточний пароль: ");
+        if (PasswordHash(oldPassword) != hashes[user])
+        {
+            Console.WriteLine("Неправильний поточний пароль.");
+            return;
+        }
+        string newPassword = ReadPassword("Новий пароль: ");
+        string repeat = ReadPassword("Повторіть новий пароль: ");
+        if (newPassword.Length < 4 || newPassword != repeat)
+        {
+            Console.WriteLine("Паролі не збігаються або пароль закороткий.");
+            return;
+        }
+        hashes[user] = PasswordHash(newPassword);
+        Console.WriteLine("Пароль змінено.");
+    }
+
+    // EnumerateRunes об'єднує сурогатну пару в одну кодову позицію Unicode.
+    static void ShowEncodingExperiment()
+    {
+        Console.Write("Введіть текст (латиниця, кирилиця, емодзі): ");
+        string value = Console.ReadLine() ?? "";
+        Console.WriteLine($"{Fit("Символ",12)} {"Unicode",12} {"UTF-8, байт",14}");
+        int count = 0;
+        foreach (Rune rune in value.EnumerateRunes())
+        {
+            Console.WriteLine($"{Fit(rune.ToString(),12)} {rune.Value,12} {rune.Utf8SequenceLength,14}");
+            count++;
+        }
+        Console.WriteLine($"Кодових позицій: {count}");
+        Console.WriteLine($"Одиниць UTF-16 (Length): {value.Length}");
+        Console.WriteLine($"Байтів UTF-8: {Encoding.UTF8.GetByteCount(value)}");
+    }
+
     static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -449,10 +643,17 @@ class Program
         int rideCount = 0;
         int nextId = 1;
         InitializePayments();
+        InitializeUsers();
+        int currentUser = -1;
 
         while (running)
         {
-            ShowMenu();
+            if (currentUser < 0)
+            {
+                currentUser = AuthenticationMenu();
+                if (currentUser < 0) break;
+            }
+            ShowMenu(currentUser);
             string choice = Console.ReadLine() ?? "";
 
             switch (choice)
@@ -464,7 +665,7 @@ class Program
                     break;
 
                 case "2":
-                    AddRide(ids, drivers, dates, pickupAddresses,
+                    AddRide(currentUser, ids, drivers, dates, pickupAddresses,
                         destinationAddresses, distances, rates,
                         paymentIds, ref rideCount, ref nextId);
                     break;
@@ -475,13 +676,13 @@ class Program
                           paymentIds, rideCount);
                     break;
                 case "4":
-                    EditRide(ids, drivers, dates, pickupAddresses,
+                    EditRide(currentUser, ids, drivers, dates, pickupAddresses,
                         destinationAddresses, distances, rates,
                         paymentIds, rideCount);
                     break;
 
                 case "5":
-                    DeleteRide(ids, drivers, dates, pickupAddresses,
+                    DeleteRide(currentUser, ids, drivers, dates, pickupAddresses,
                         destinationAddresses, distances, rates,
                         paymentIds, ref rideCount);
                     break;
@@ -491,17 +692,17 @@ class Program
                     break;
 
                 case "16":
-                    PaymentMenu();
+                    PaymentMenu(currentUser);
                     break;
 
                 case "7":
                 case "8":
                 case "9":
-                    Console.WriteLine("Поки не зроблено.");
+                    if (RequireAdmin(currentUser)) Console.WriteLine("Поки не зроблено.");
                     break;
 
                 case "10":
-                    FillTestRides(ids, drivers, dates, pickupAddresses,
+                    FillTestRides(currentUser, ids, drivers, dates, pickupAddresses,
                         destinationAddresses, distances, rates,
                         paymentIds, ref rideCount, ref nextId);
                     break;
@@ -530,6 +731,9 @@ class Program
                     ShowRideSummary(ids, drivers, dates, distances, rates, rideCount);
                     break;
 
+                case "17": ShowEncodingExperiment(); break;
+                case "18": ChangePassword(currentUser); break;
+                case "19": currentUser = -1; break;
                 case "0":
                     running = false;
                     break;
@@ -539,31 +743,36 @@ class Program
                     break;
             }
 
-            if (running)
+            if (running && currentUser >= 0)
                 Pause();
         }
     }
 
 
-    static void ShowMenu()
+    static void ShowMenu(int currentUser)
     {
         Console.WriteLine("=== Служба таксі ===");
+        Console.WriteLine($"Користувач: {logins[currentUser]} ({roles[currentUser]})");
+        bool admin = roles[currentUser] == AdminRole;
         Console.WriteLine("1 — Показати всі поїздки");
-        Console.WriteLine("2 — Додати поїздку");
+        if (admin) Console.WriteLine("2 — Додати поїздку");
         Console.WriteLine("3 — Знайти поїздку");
-        Console.WriteLine("4 — Змінити поїздку");
-        Console.WriteLine("5 — Видалити поїздку");
+        if (admin) Console.WriteLine("4 — Змінити поїздку");
+        if (admin) Console.WriteLine("5 — Видалити поїздку");
         Console.WriteLine("6 — Зведена таблиця");
-        Console.WriteLine("7 — Зберегти у файл (поки не зроблено)");
-        Console.WriteLine("8 — Завантажити з файлу (поки не зроблено)");
-        Console.WriteLine("9 — Експорт CSV (поки не зроблено)");
-        Console.WriteLine("10 — Додати тестові поїздки");
+        if (admin) Console.WriteLine("7 — Зберегти у файл (поки не зроблено)");
+        if (admin) Console.WriteLine("8 — Завантажити з файлу (поки не зроблено)");
+        if (admin) Console.WriteLine("9 — Експорт CSV (поки не зроблено)");
+        if (admin) Console.WriteLine("10 — Додати тестові поїздки");
         Console.WriteLine("11 — Виторг водіїв за зміну");
         Console.WriteLine("12 — Про програму");
         Console.WriteLine("13 — Таблиця вартості");
         Console.WriteLine("14 — Завантаженість водіїв");
         Console.WriteLine("15 — Підсумки поїздок");
-        Console.WriteLine("16 — Довідник способів оплати");
+        if (admin) Console.WriteLine("16 — Довідник способів оплати");
+        Console.WriteLine("17 — Дослід із Unicode та UTF-8");
+        Console.WriteLine("18 — Змінити пароль");
+        Console.WriteLine("19 — Вийти з облікового запису");
         Console.WriteLine("0 — Вихід");
         Console.Write("Ваш вибір: ");
     }
@@ -857,12 +1066,13 @@ class Program
         }
     }
     // Додавання нової поїздки
-    static void AddRide(int[] ids, string[] drivers,
+    static void AddRide(int currentUser, int[] ids, string[] drivers,
         DateTime[] dates, string[] pickupAddresses,
         string[] destinationAddresses, double[] distances,
         double[] rates, int[] paymentIds,
         ref int rideCount, ref int nextId)
     {
+        if (!RequireAdmin(currentUser)) return;
         if (rideCount >= ids.Length)
         {
             Console.WriteLine("Сховище заповнене.");
@@ -927,12 +1137,13 @@ class Program
         Console.WriteLine($"\nУсього поїздок: {rideCount}");
     }
     // Заповнення сховища тестовими поїздками
-    static void FillTestRides(int[] ids, string[] drivers,
+    static void FillTestRides(int currentUser, int[] ids, string[] drivers,
         DateTime[] dates, string[] pickupAddresses,
         string[] destinationAddresses, double[] distances,
         double[] rates, int[] paymentIds,
         ref int rideCount, ref int nextId)
     {
+        if (!RequireAdmin(currentUser)) return;
         if (ids.Length - rideCount < 6)
         {
             Console.WriteLine("Недостатньо вільного місця.");
@@ -1133,8 +1344,9 @@ class Program
         if (shown == 0) Console.WriteLine("Немає доступних позицій.");
     }
 
-    static void PaymentMenu()
+    static void PaymentMenu(int currentUser)
     {
+        if (!RequireAdmin(currentUser)) return;
         while (true)
         {
             Console.WriteLine("\n=== Довідник способів оплати ===");
