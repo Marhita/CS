@@ -32,9 +32,43 @@ int count = 0;
     AddValue(costs, ref count, cost, Capacity);
     break;
 
-case "5":
+    case "5":
     ShowValues(costs, count);
     break;
+                    case "6":
+    FindMax(costs, count, out double max, out int number);
+
+    if (number == -1)
+        Console.WriteLine("Записів поки немає.");
+    else
+        Console.WriteLine($"Поїздка №{number}: {max:F2} грн");
+
+    break;
+
+    case "7":
+    ShowParameterExperiment();
+    break;
+                    case "8":
+    if (count == 0)
+    {
+        Console.WriteLine("Сховище порожнє.");
+        break;
+    }
+
+    int removeNumber = ReadInt("Номер для видалення: ", 1, int.MaxValue);
+    RemoveAt(costs, ref count, removeNumber - 1);
+    break;
+
+    case "9":
+    Statistics(costs, count, out double sum, out double average);
+
+    Console.WriteLine($"Кількість поїздок: {count}");
+    Console.WriteLine($"Загальна вартість: {sum:F2} грн");
+    Console.WriteLine($"Середня вартість: {average:F2} грн");
+    break;
+
+
+                    
                 case "0": running = false; break;
                 default:
                     Console.WriteLine("Немає такого пункту.");
@@ -54,6 +88,10 @@ case "5":
         Console.WriteLine("3 — Таблиця завантаженості водіїв");
         Console.WriteLine("4 — Додати вартість поїздки");
         Console.WriteLine("5 — Показати всі значення");
+        Console.WriteLine("6 — Найдорожча поїздка");
+        Console.WriteLine("7 — Дослід із параметрами");
+        Console.WriteLine("8 — Видалити значення");
+        Console.WriteLine("9 — Показати статистику");
         Console.WriteLine("0 — Вихід");
         Console.Write("Ваш вибір: ");
     }
@@ -225,4 +263,82 @@ case "5":
         }
 
         Console.WriteLine($"Усього записів: {count}");
+        static void FindMax(double[] values, int count,
+        out double max, out int number)
+    {
+        max = 0;
+        number = -1;
+
+        if (count == 0)
+            return;
+
+        max = values[0];
+        number = 1;
+
+        for (int i = 1; i < count; i++)
+        {
+            if (values[i] > max)
+            {
+                max = values[i];
+                number = i + 1;
+            }
+        }
     }
+
+    static void ChangeNumber(int number)
+    {
+        number = 999;
+    }
+
+    static void ChangeArray(double[] values)
+    {
+        values[0] = 999;
+    }
+
+    static void ShowParameterExperiment()
+    {
+        int number = 100;
+        double[] values = { 100, 200, 300 };
+
+        Console.WriteLine($"Число до виклику: {number}");
+        ChangeNumber(number);
+        Console.WriteLine($"Число після виклику: {number}");
+
+        Console.WriteLine($"Масив до виклику: {values[0]}");
+        ChangeArray(values);
+        Console.WriteLine($"Масив після виклику: {values[0]}");
+        // Видалення елемента зі зсувом масиву
+    static void RemoveAt(double[] values, ref int count, int index)
+    {
+        if (index < 0 || index >= count)
+        {
+            Console.WriteLine("Неправильний номер.");
+            return;
+        }
+
+        for (int i = index; i < count - 1; i++)
+        {
+            values[i] = values[i + 1];
+        }
+
+        count--;
+        values[count] = 0;
+
+        Console.WriteLine("Значення видалено.");
+        Console.WriteLine($"Залишилося записів: {count}");
+    }
+
+    // Обчислення суми та середнього значення
+    static void Statistics(double[] values, int count,
+        out double sum, out double average)
+    {
+        sum = 0;
+
+        for (int i = 0; i < count; i++)
+        {
+            sum += values[i];
+        }
+
+        average = count > 0 ? sum / count : 0;
+    }
+}
