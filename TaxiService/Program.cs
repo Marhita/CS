@@ -4,8 +4,7 @@ using System.Globalization;
 
 class Program
 {
-        static void Main()
-                    // Пошук поїздок за умовою
+    // Пошук поїздок за умовою
     static void SearchRides(int[] ids, string[] drivers,
         DateTime[] dates, string[] pickupAddresses,
         string[] destinationAddresses, double[] distances,
@@ -90,6 +89,7 @@ class Program
     }
 
 
+    static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
         bool running = true;
@@ -183,7 +183,7 @@ class Program
     }
 
 
-      static void ShowMenu()
+    static void ShowMenu()
     {
         Console.WriteLine("=== Служба таксі ===");
         Console.WriteLine("1 — Показати всі поїздки");
@@ -708,5 +708,4 @@ class Program
         else
             Console.WriteLine($"{"Загальний виторг",-25} {grandTotal,15:F2}");
     }          
-    }
-
+}
