@@ -620,4 +620,4 @@ class Program
             Console.WriteLine($"{"Загальний виторг",-25} {grandTotal,15:F2}");
     }          
     }
-}
+
