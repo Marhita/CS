@@ -18,18 +18,9 @@ class Program
             switch (choice)
             {
                 case "1":
-                    Console.WriteLine("Варіант №13 — Служба таксі");
-                    Console.WriteLine("Головна сутність: Поїздка");
-                    Console.WriteLine("Поля сутності:");
-                    Console.WriteLine("1. Номер — int");
-                    Console.WriteLine("2. Водій — string");
-                    Console.WriteLine("3. Дата й час — DateTime");
-                    Console.WriteLine("4. Адреса подачі — string");
-                    Console.WriteLine("5. Адреса призначення — string");
-                    Console.WriteLine("6. Відстань — double");
-                    Console.WriteLine("7. Тариф за км — double");
-                    Console.WriteLine("8. Код способу оплати — int");
-                    Console.WriteLine("Підсумок: виторг водія за зміну.");
+                    case "1":
+                     ShowAbout();
+                       break;
                     break;
 
                 case "2":
@@ -50,8 +41,8 @@ class Program
 
                     for (double km = 1; km <= 5 + 1e-9; km += step)
                     {
-                        double economy = km * 15;
-                        double comfort = km * 20;
+                       double economy = CalculateRideCost(km, 15);
+                       double comfort = CalculateRideCost(km, 20);
 
                         Console.WriteLine($"{km,15:F2} {economy,15:F2} {comfort,15:F2}");
                     }
@@ -152,5 +143,24 @@ class Program
         Console.WriteLine("\nНатисніть будь-яку клавішу...");
         Console.ReadKey(true);
         Console.Clear();
+        static void ShowAbout()
+    {
+        Console.WriteLine("Варіант №13 — Служба таксі");
+        Console.WriteLine("Головна сутність: Поїздка");
+        Console.WriteLine("Поля сутності:");
+        Console.WriteLine("1. Номер — int");
+        Console.WriteLine("2. Водій — string");
+        Console.WriteLine("3. Дата й час — DateTime");
+        Console.WriteLine("4. Адреса подачі — string");
+        Console.WriteLine("5. Адреса призначення — string");
+        Console.WriteLine("6. Відстань — double");
+        Console.WriteLine("7. Тариф за км — double");
+        Console.WriteLine("8. Код способу оплати — int");
+        Console.WriteLine("Підсумок: виторг водія за зміну.");
+    }
+
+    static double CalculateRideCost(double distance, double rate)
+    {
+        return distance * rate;
     }
 }
