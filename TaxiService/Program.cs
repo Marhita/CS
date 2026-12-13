@@ -62,9 +62,71 @@ class Program
                     }
                     break;
 
-                case "3":
-                    Console.WriteLine("Поки не зроблено.");
-                    break;
+              case "3":
+{
+    Console.Write("Кількість водіїв (1–10): ");
+    if (!int.TryParse(Console.ReadLine(), out int drivers)
+        || drivers < 1 || drivers > 10)
+    {
+        Console.WriteLine("Некоректна кількість водіїв.");
+        break;
+    }
+
+    Console.Write("Кількість днів (1–7): ");
+    if (!int.TryParse(Console.ReadLine(), out int days)
+        || days < 1 || days > 7)
+    {
+        Console.WriteLine("Некоректна кількість днів.");
+        break;
+    }
+
+    int grandTotal = 0;
+
+    Console.WriteLine("\n=== Завантаженість водіїв ===");
+    Console.Write($"{"Водій",-12}");
+
+    for (int day = 1; day <= days; day++)
+    {
+        Console.Write($"{"День " + day,10}");
+    }
+
+    Console.WriteLine($"{"Разом",10}");
+
+    // Виведення кількості поїздок кожного водія
+    for (int driver = 1; driver <= drivers; driver++)
+    {
+        int rowTotal = 0;
+        Console.Write($"{"Водій " + driver,-12}");
+
+        for (int day = 1; day <= days; day++)
+        {
+            int rides = (driver * 3 + day * 2) % 8 + 1;
+            Console.Write($"{rides,10}");
+            rowTotal += rides;
+        }
+
+        Console.WriteLine($"{rowTotal,10}");
+        grandTotal += rowTotal;
+    }
+
+    // Підсумки за кожен день
+    Console.Write($"{"Разом",-12}");
+
+    for (int day = 1; day <= days; day++)
+    {
+        int colTotal = 0;
+
+        for (int driver = 1; driver <= drivers; driver++)
+        {
+            colTotal += (driver * 3 + day * 2) % 8 + 1;
+        }
+
+        Console.Write($"{colTotal,10}");
+    }
+
+    Console.WriteLine($"{grandTotal,10}");
+    break;
+}
 
                 case "0":
                     running = false;
