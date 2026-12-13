@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Text;
 using System.Globalization;
 
@@ -266,6 +267,7 @@ class Program
         rates[index] = EditDouble("Тариф за км, грн", rates[index], 1, 1000);
         paymentIds[index] = EditPayment(paymentIds[index]);
 
+        dirty = true;
         Console.WriteLine($"Поїздку №{id} змінено.");
         Console.WriteLine($"Вартість: {CalculateRideCost(distances[index], rates[index]):F2} грн");
     }
@@ -325,6 +327,7 @@ class Program
         rates[rideCount] = 0;
         paymentIds[rideCount] = 0;
 
+        dirty = true;
         Console.WriteLine($"Поїздку №{id} видалено. Залишилося записів: {rideCount}.");
     }
 
@@ -510,6 +513,7 @@ class Program
         roles[userCount] = role;
         userActive[userCount] = true;
         userCount++;
+        dirty = true;
     }
 
     static void InitializeUsers()
@@ -604,6 +608,7 @@ class Program
             return;
         }
         hashes[user] = PasswordHash(newPassword);
+        dirty = true;
         Console.WriteLine("Пароль змінено.");
     }
 
@@ -624,6 +629,217 @@ class Program
         Console.WriteLine($"Байтів UTF-8: {Encoding.UTF8.GetByteCount(value)}");
     }
 
+    // Лабораторна 15. Три текстові файли UTF-8 у папці data.
+    // Перший рядок — наступний номер; решта — записи з табуляцією між полями.
+    const string DataFolder = "data";
+    static bool dirty = false;
+    static readonly CultureInfo FileCulture = CultureInfo.InvariantCulture;
+    const string FileDateFormat = "yyyy-MM-dd HH:mm";
+
+    // Екранування тексту, щоб табуляція, лапки та інші символи не ламали формат.
+    static string EncodeField(string value) => Uri.EscapeDataString(value);
+    static string DecodeField(string value) => Uri.UnescapeDataString(value);
+    static string FileNumber(double value) => value.ToString("R", FileCulture);
+    static bool ParseFileInt(string text, out int value) =>
+        int.TryParse(text, NumberStyles.Integer, FileCulture, out value);
+    static bool ParseFileDouble(string text, double min, double max, out double value) =>
+        double.TryParse(text, NumberStyles.Float, FileCulture, out value) &&
+        double.IsFinite(value) && value >= min && value <= max;
+
+    static bool AskYes(string prompt)
+    {
+        Console.Write(prompt + " (так/ні): ");
+        return string.Equals((Console.ReadLine() ?? "").Trim(), "так", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool SaveData(int[] ids, string[] drivers, DateTime[] dates,
+        string[] pickups, string[] destinations, double[] distances, double[] rates,
+        int[] paymentIds, int rideCount, int nextId)
+    {
+        try
+        {
+            Directory.CreateDirectory(DataFolder);
+            string cp = Path.Combine(DataFolder, "payments.txt");
+            string up = Path.Combine(DataFolder, "users.txt");
+            string rp = Path.Combine(DataFolder, "rides.txt");
+            using (StreamWriter writer = new StreamWriter(cp + ".tmp", false, Encoding.UTF8))
+            {
+                writer.WriteLine(nextCatId.ToString(FileCulture));
+                for (int i = 0; i < catCount; i++)
+                    writer.WriteLine($"{catIds[i]}\t{EncodeField(catNames[i])}\t{catActive[i]}");
+            }
+            using (StreamWriter writer = new StreamWriter(up + ".tmp", false, Encoding.UTF8))
+            {
+                writer.WriteLine(nextUserId.ToString(FileCulture));
+                for (int i = 0; i < userCount; i++)
+                    writer.WriteLine($"{userIds[i]}\t{EncodeField(logins[i])}\t{hashes[i]}\t{EncodeField(fullNames[i])}\t{EncodeField(roles[i])}\t{userActive[i]}");
+            }
+            using (StreamWriter writer = new StreamWriter(rp + ".tmp", false, Encoding.UTF8))
+            {
+                writer.WriteLine(nextId.ToString(FileCulture));
+                for (int i = 0; i < rideCount; i++)
+                    writer.WriteLine($"{ids[i]}\t{EncodeField(drivers[i])}\t{dates[i].ToString(FileDateFormat, FileCulture)}\t{EncodeField(pickups[i])}\t{EncodeField(destinations[i])}\t{FileNumber(distances[i])}\t{FileNumber(rates[i])}\t{paymentIds[i]}");
+            }
+            File.Move(cp + ".tmp", cp, true);
+            File.Move(up + ".tmp", up, true);
+            File.Move(rp + ".tmp", rp, true);
+            dirty = false;
+            Console.WriteLine($"Збережено: {rideCount} поїздок, {catCount} способів оплати, {userCount} користувачів.");
+            return true;
+        }
+        catch (UnauthorizedAccessException ex) { Console.WriteLine("Немає доступу: " + ex.Message); }
+        catch (IOException ex) { Console.WriteLine("Помилка запису: " + ex.Message); }
+        return false;
+    }
+
+    static int ReadNextId(StreamReader reader)
+    {
+        if (!ParseFileInt(reader.ReadLine() ?? "", out int value) || value < 1)
+            throw new InvalidDataException("Некоректний наступний номер у заголовку.");
+        return value;
+    }
+
+    static void CheckFileRow(bool valid, string file, int line)
+    {
+        if (!valid) throw new InvalidDataException($"{file}, рядок {line}: некоректні дані або переповнення.");
+    }
+
+    // Спочатку читаємо довідник, потім користувачів і поїздки.
+    // До успішної перевірки всіх файлів поточне сховище не змінюємо.
+    static bool LoadData(int[] ids, string[] drivers, DateTime[] dates,
+        string[] pickups, string[] destinations, double[] distances, double[] rates,
+        int[] paymentIds, ref int rideCount, ref int nextId)
+    {
+        string cp = Path.Combine(DataFolder, "payments.txt");
+        string up = Path.Combine(DataFolder, "users.txt");
+        string rp = Path.Combine(DataFolder, "rides.txt");
+        if (!File.Exists(cp) && !File.Exists(up) && !File.Exists(rp))
+        {
+            Console.WriteLine("Файлів даних ще немає.");
+            return false;
+        }
+        try
+        {
+            int[] ci = new int[CatCapacity];
+            string[] cn = new string[CatCapacity];
+            bool[] ca = new bool[CatCapacity];
+            int cc = 0, nc;
+            using (StreamReader reader = new StreamReader(cp, Encoding.UTF8))
+            {
+                nc = ReadNextId(reader);
+                string? line;
+                int number = 1;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    number++;
+                    string[] p = line.Split('\t');
+                    CheckFileRow(p.Length == 3 && cc < CatCapacity, cp, number);
+                    int id = 0;
+                    bool active = false;
+                    string name = DecodeField(p[1]);
+                    CheckFileRow(ParseFileInt(p[0], out id) && id > 0 && id < nc &&
+                        bool.TryParse(p[2], out active) && IsValidText(name, false) && name == Normalize(name), cp, number);
+                    for (int j = 0; j < cc; j++)
+                        CheckFileRow(ci[j] != id && !string.Equals(cn[j], name, StringComparison.OrdinalIgnoreCase), cp, number);
+                    ci[cc] = id; cn[cc] = name; ca[cc] = active; cc++;
+                }
+            }
+            int[] ui = new int[UserCapacity], uh = new int[UserCapacity];
+            string[] ul = new string[UserCapacity], un = new string[UserCapacity], ur = new string[UserCapacity];
+            bool[] ua = new bool[UserCapacity];
+            int uc = 0, nu;
+            bool hasAdmin = false;
+            using (StreamReader reader = new StreamReader(up, Encoding.UTF8))
+            {
+                nu = ReadNextId(reader);
+                string? line;
+                int number = 1;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    number++;
+                    string[] p = line.Split('\t');
+                    CheckFileRow(p.Length == 6 && uc < UserCapacity, up, number);
+                    int id = 0, hash = 0;
+                    bool active = false;
+                    string login = DecodeField(p[1]), name = DecodeField(p[3]), role = DecodeField(p[4]);
+                    CheckFileRow(ParseFileInt(p[0], out id) && id > 0 && id < nu && ValidLogin(login) &&
+                        ParseFileInt(p[2], out hash) && IsValidText(name, true) &&
+                        (role == AdminRole || role == UserRole) && bool.TryParse(p[5], out active), up, number);
+                    for (int j = 0; j < uc; j++)
+                        CheckFileRow(ui[j] != id && !string.Equals(ul[j], login, StringComparison.OrdinalIgnoreCase), up, number);
+                    ui[uc] = id; ul[uc] = login; uh[uc] = hash; un[uc] = name; ur[uc] = role; ua[uc] = active;
+                    if (role == AdminRole && active) hasAdmin = true;
+                    uc++;
+                }
+            }
+            CheckFileRow(hasAdmin, up, 1);
+            int[] ri = new int[ids.Length], rpays = new int[ids.Length];
+            string[] rd = new string[ids.Length], rpick = new string[ids.Length], rdest = new string[ids.Length];
+            DateTime[] rt = new DateTime[ids.Length];
+            double[] rdist = new double[ids.Length], rrate = new double[ids.Length];
+            int rc = 0, nr;
+            using (StreamReader reader = new StreamReader(rp, Encoding.UTF8))
+            {
+                nr = ReadNextId(reader);
+                string? line;
+                int number = 1;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    number++;
+                    string[] p = line.Split('\t');
+                    CheckFileRow(p.Length == 8 && rc < ids.Length, rp, number);
+                    int id = 0, payment = 0;
+                    DateTime date = default;
+                    double distance = 0, rate = 0;
+                    string driver = DecodeField(p[1]), pickup = DecodeField(p[3]), destination = DecodeField(p[4]);
+                    CheckFileRow(ParseFileInt(p[0], out id) && id > 0 && id < nr &&
+                        IsValidText(driver, true) && IsValidText(pickup, false) && IsValidText(destination, false) &&
+                        DateTime.TryParseExact(p[2], FileDateFormat, FileCulture, DateTimeStyles.None, out date) && date <= DateTime.Now &&
+                        ParseFileDouble(p[5], 0.1, 1000, out distance) && ParseFileDouble(p[6], 1, 1000, out rate) &&
+                        ParseFileInt(p[7], out payment), rp, number);
+                    bool paymentExists = false;
+                    for (int j = 0; j < cc; j++) if (ci[j] == payment) paymentExists = true;
+                    CheckFileRow(paymentExists, rp, number);
+                    for (int j = 0; j < rc; j++) CheckFileRow(ri[j] != id, rp, number);
+                    ri[rc] = id; rd[rc] = driver; rt[rc] = date; rpick[rc] = pickup; rdest[rc] = destination;
+                    rdist[rc] = distance; rrate[rc] = rate; rpays[rc] = payment; rc++;
+                }
+            }
+            for (int i = 0; i < CatCapacity; i++) { catIds[i] = ci[i]; catNames[i] = cn[i]; catActive[i] = ca[i]; }
+            for (int i = 0; i < UserCapacity; i++) { userIds[i] = ui[i]; logins[i] = ul[i]; hashes[i] = uh[i]; fullNames[i] = un[i]; roles[i] = ur[i]; userActive[i] = ua[i]; }
+            for (int i = 0; i < ids.Length; i++)
+            {
+                ids[i] = ri[i]; drivers[i] = rd[i]; dates[i] = rt[i]; pickups[i] = rpick[i]; destinations[i] = rdest[i];
+                distances[i] = rdist[i]; rates[i] = rrate[i]; paymentIds[i] = rpays[i];
+            }
+            catCount = cc; nextCatId = nc; userCount = uc; nextUserId = nu; rideCount = rc; nextId = nr;
+            dirty = false;
+            Console.WriteLine($"Завантажено: {rideCount} поїздок, {catCount} способів оплати, {userCount} користувачів.");
+            return true;
+        }
+        catch (UnauthorizedAccessException ex) { Console.WriteLine("Немає доступу: " + ex.Message); }
+        catch (InvalidDataException ex) { Console.WriteLine("Помилка даних: " + ex.Message); }
+        catch (IOException ex) { Console.WriteLine("Помилка читання: " + ex.Message); }
+        catch (FormatException ex) { Console.WriteLine("Помилка формату: " + ex.Message); }
+        Console.WriteLine("Поточні дані не змінено.");
+        return false;
+    }
+
+    static bool ConfirmExit(int[] ids, string[] drivers, DateTime[] dates,
+        string[] pickups, string[] destinations, double[] distances, double[] rates,
+        int[] paymentIds, int rideCount, int nextId)
+    {
+        if (!dirty) return true;
+        while (true)
+        {
+            Console.WriteLine("Є незбережені зміни: 1 — зберегти, 2 — вийти без збереження, 0 — скасувати вихід.");
+            int action = ReadInt("Ваш вибір: ", 0, 2);
+            if (action == 0) return false;
+            if (action == 2) return true;
+            if (SaveData(ids, drivers, dates, pickups, destinations, distances, rates, paymentIds, rideCount, nextId)) return true;
+        }
+    }
+
     static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -642,8 +858,14 @@ class Program
 
         int rideCount = 0;
         int nextId = 1;
-        InitializePayments();
-        InitializeUsers();
+        if (!LoadData(ids, drivers, dates, pickupAddresses, destinationAddresses,
+            distances, rates, paymentIds, ref rideCount, ref nextId))
+        {
+            InitializePayments();
+            InitializeUsers();
+            // Початкові демонстраційні дані не перезаписують файли автоматично.
+            dirty = false;
+        }
         int currentUser = -1;
 
         while (running)
@@ -651,7 +873,12 @@ class Program
             if (currentUser < 0)
             {
                 currentUser = AuthenticationMenu();
-                if (currentUser < 0) break;
+                if (currentUser < 0)
+                {
+                    if (ConfirmExit(ids, drivers, dates, pickupAddresses, destinationAddresses,
+                        distances, rates, paymentIds, rideCount, nextId)) break;
+                    continue;
+                }
             }
             ShowMenu(currentUser);
             string choice = Console.ReadLine() ?? "";
@@ -696,7 +923,21 @@ class Program
                     break;
 
                 case "7":
+                    if (RequireAdmin(currentUser))
+                        SaveData(ids, drivers, dates, pickupAddresses, destinationAddresses,
+                            distances, rates, paymentIds, rideCount, nextId);
+                    break;
                 case "8":
+                    if (RequireAdmin(currentUser) && (!dirty || AskYes("Відкинути незбережені зміни?")))
+                    {
+                        if (LoadData(ids, drivers, dates, pickupAddresses, destinationAddresses,
+                            distances, rates, paymentIds, ref rideCount, ref nextId))
+                        {
+                            Console.WriteLine("Увійдіть повторно після завантаження користувачів.");
+                            currentUser = -1;
+                        }
+                    }
+                    break;
                 case "9":
                     if (RequireAdmin(currentUser)) Console.WriteLine("Поки не зроблено.");
                     break;
@@ -735,7 +976,8 @@ class Program
                 case "18": ChangePassword(currentUser); break;
                 case "19": currentUser = -1; break;
                 case "0":
-                    running = false;
+                    if (ConfirmExit(ids, drivers, dates, pickupAddresses, destinationAddresses,
+                        distances, rates, paymentIds, rideCount, nextId)) running = false;
                     break;
 
                 default:
@@ -760,8 +1002,8 @@ class Program
         if (admin) Console.WriteLine("4 — Змінити поїздку");
         if (admin) Console.WriteLine("5 — Видалити поїздку");
         Console.WriteLine("6 — Зведена таблиця");
-        if (admin) Console.WriteLine("7 — Зберегти у файл (поки не зроблено)");
-        if (admin) Console.WriteLine("8 — Завантажити з файлу (поки не зроблено)");
+        if (admin) Console.WriteLine("7 — Зберегти у файл");
+        if (admin) Console.WriteLine("8 — Завантажити з файлу");
         if (admin) Console.WriteLine("9 — Експорт CSV (поки не зроблено)");
         if (admin) Console.WriteLine("10 — Додати тестові поїздки");
         Console.WriteLine("11 — Виторг водіїв за зміну");
@@ -1111,6 +1353,7 @@ class Program
         rideCount++;
         nextId++;
 
+        dirty = true;
         Console.WriteLine($"Поїздку №{nextId - 1} додано.");
         Console.WriteLine($"Вартість: {CalculateRideCost(distance, rate):F2} грн");
     }
@@ -1211,6 +1454,7 @@ class Program
             nextId++;
         }
 
+        dirty = true;
         Console.WriteLine("Додано 6 тестових поїздок.");
     }
 
@@ -1307,6 +1551,7 @@ class Program
         catNames[catCount] = name;
         catActive[catCount] = true;
         catCount++;
+        dirty = true;
         return true;
     }
 
@@ -1375,6 +1620,7 @@ class Program
                 else
                 {
                     catActive[index] = choice == 4;
+                    dirty = true;
                     Console.WriteLine(catActive[index] ? "Позицію увімкнено." : "Позицію вимкнено.");
                 }
             }
