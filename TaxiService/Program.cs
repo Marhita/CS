@@ -11,12 +11,7 @@ class Program
 
         while (running)
         {
-            Console.WriteLine("=== Служба таксі ===");
-            Console.WriteLine("1 — Про програму");
-            Console.WriteLine("2 — Таблиця вартості поїздки");
-            Console.WriteLine("3 — Таблиця завантаженості водіїв");
-            Console.WriteLine("0 — Вихід");
-            Console.Write("Ваш вибір: ");
+            ShowMenu();
 
             string choice = Console.ReadLine() ?? "";
 
@@ -139,10 +134,23 @@ class Program
 
             if (running)
             {
-                Console.WriteLine("\nНатисніть будь-яку клавішу...");
-                Console.ReadKey(true);
-                Console.Clear();
+                Pause();
             }
         }
+    }    static void ShowMenu()
+    {
+        Console.WriteLine("=== Служба таксі ===");
+        Console.WriteLine("1 — Про програму");
+        Console.WriteLine("2 — Таблиця вартості поїздки");
+        Console.WriteLine("3 — Таблиця завантаженості водіїв");
+        Console.WriteLine("0 — Вихід");
+        Console.Write("Ваш вибір: ");
+    }
+
+    static void Pause()
+    {
+        Console.WriteLine("\nНатисніть будь-яку клавішу...");
+        Console.ReadKey(true);
+        Console.Clear();
     }
 }
