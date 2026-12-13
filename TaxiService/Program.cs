@@ -2317,6 +2317,24 @@ class Program
                 smallDestinations, smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext);
             CheckTest("CSV: імпорт пропускає пошкоджені поля", smallCount == 1 && smallNext == beforeCsvNext + 1 && smallIds[0] == beforeCsvNext, ref passed, ref total);
             CheckTest("CSV: адреса з лапками та роздільником збережена", smallPickups[0] == csvQuotedAddress && smallDistances[0] == 5 && smallRates[0] == 15 && smallPayments[0] == 1, ref passed, ref total);
+            // Додаткові граничні тести: у small-масивах залишився один запис.
+            int onlyId = smallIds[0];
+            dirty = false;
+            Console.SetIn(new StringReader(onlyId.ToString(FileCulture) + "\nні\n"));
+            DeleteRide(admin, smallIds, smallDrivers, smallDates, smallPickups, smallDestinations,
+                smallDistances, smallRates, smallPayments, ref smallCount);
+            CheckTest("Скасування видалення не змінює запис", smallCount == 1 && smallIds[0] == onlyId && !dirty, ref passed, ref total);
+            Console.SetIn(new StringReader(""));
+            DeleteRide(FindUser("student"), smallIds, smallDrivers, smallDates, smallPickups, smallDestinations,
+                smallDistances, smallRates, smallPayments, ref smallCount);
+            CheckTest("Користувач без прав не може видалити запис", smallCount == 1 && smallIds[0] == onlyId && !dirty, ref passed, ref total);
+            Console.SetIn(new StringReader(onlyId.ToString(FileCulture) + "\nтак\n"));
+            DeleteRide(admin, smallIds, smallDrivers, smallDates, smallPickups, smallDestinations,
+                smallDistances, smallRates, smallPayments, ref smallCount);
+            CheckTest("Видалення єдиного запису очищає всі поля", smallCount == 0 && smallIds[0] == 0 &&
+                smallDrivers[0] == "" && smallDates[0] == default && smallPickups[0] == "" &&
+                smallDestinations[0] == "" && smallDistances[0] == 0 && smallRates[0] == 0 &&
+                smallPayments[0] == 0 && dirty, ref passed, ref total);
             Console.WriteLine($"\nУспішно: {passed}/{total}");
             return passed == total ? 0 : 1;
         }
