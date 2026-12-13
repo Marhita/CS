@@ -88,6 +88,12 @@ int count = 0;
         paymentIds, ref rideCount, ref nextId);
                     break;
                     
+               
+            case "11":
+    ShowRides(ids, drivers, dates, pickupAddresses,
+        destinationAddresses, distances, rates,
+        paymentIds, rideCount);
+    break;
                 case "0": running = false; break;
                 default:
                     Console.WriteLine("Немає такого пункту.");
@@ -112,6 +118,7 @@ int count = 0;
         Console.WriteLine("8 — Видалити значення");
         Console.WriteLine("9 — Показати статистику");
         Console.WriteLine("10 — Додати поїздку");
+        Console.WriteLine("11 — Показати всі поїздки");
         Console.WriteLine("0 — Вихід");
         Console.Write("Ваш вибір: ");
     }
@@ -445,5 +452,41 @@ int count = 0;
 
         Console.WriteLine($"Поїздку №{nextId - 1} додано.");
         Console.WriteLine($"Вартість: {CalculateRideCost(distance, rate):F2} грн");
+    }
+    // Виведення всіх поїздок
+    static void ShowRides(int[] ids, string[] drivers,
+        DateTime[] dates, string[] pickupAddresses,
+        string[] destinationAddresses, double[] distances,
+        double[] rates, int[] paymentIds, int rideCount)
+    {
+        if (rideCount == 0)
+        {
+            Console.WriteLine("Поїздок поки немає.");
+            return;
+        }
+
+        Console.WriteLine("\n=== Список поїздок ===");
+
+        Console.WriteLine(
+            $"{"№",4} {"Водій",-20} {"Дата й час",-18} " +
+            $"{"Подача",-25} {"Призначення",-25} " +
+            $"{"Км",8} {"Тариф",8} {"Оплата",8} {"Сума",10}");
+
+        Console.WriteLine(new string('-', 134));
+
+        for (int i = 0; i < rideCount; i++)
+        {
+            double cost = CalculateRideCost(distances[i], rates[i]);
+
+            Console.WriteLine(
+                $"{ids[i],4} {drivers[i],-20} " +
+                $"{dates[i]:dd.MM.yyyy HH:mm}   " +
+                $"{pickupAddresses[i],-25} " +
+                $"{destinationAddresses[i],-25} " +
+                $"{distances[i],8:F2} {rates[i],8:F2} " +
+                $"{paymentIds[i],8} {cost,10:F2}");
+        }
+
+        Console.WriteLine($"\nУсього поїздок: {rideCount}");
     }
 }
