@@ -11,6 +11,18 @@ class Program
 const int Capacity = 100;
 double[] costs = new double[Capacity];
 int count = 0;
+                // Сховище поїздок
+        int[] ids = new int[Capacity];
+        string[] drivers = new string[Capacity];
+        DateTime[] dates = new DateTime[Capacity];
+        string[] pickupAddresses = new string[Capacity];
+        string[] destinationAddresses = new string[Capacity];
+        double[] distances = new double[Capacity];
+        double[] rates = new double[Capacity];
+        int[] paymentIds = new int[Capacity];
+
+        int rideCount = 0;
+        int nextId = 1;
         while (running)
         {
             ShowMenu();
@@ -343,5 +355,45 @@ int count = 0;
         }
 
         average = count > 0 ? sum / count : 0;
+    }
+    // Введення текстового значення
+    static string ReadText(string prompt)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string value = (Console.ReadLine() ?? "").Trim();
+
+            if (value.Length >= 2)
+            {
+                return value;
+            }
+
+            Console.WriteLine("Введіть мінімум два символи.");
+        }
+    }
+
+    // Введення дати й часу поїздки
+    static DateTime ReadDate(string prompt)
+    {
+        while (true)
+        {
+            Console.Write(prompt);
+            string input = Console.ReadLine() ?? "";
+
+            if (DateTime.TryParseExact(
+                input,
+                "dd.MM.yyyy HH:mm",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out DateTime date)
+                && date <= DateTime.Now)
+            {
+                return date;
+            }
+
+            Console.WriteLine("Некоректна дата або час.");
+            Console.WriteLine("Формат: дд.мм.рррр гг:хх");
+        }
     }
 }
