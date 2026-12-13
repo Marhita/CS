@@ -568,6 +568,28 @@ class Program
         }
     }
 
+    // Спільна перевірка нового пароля для реєстрації та зміни.
+    // Відбиток і формат уже збережених паролів не змінюємо.
+    static bool ValidNewPassword(string password)
+    {
+        if (password.Length < 4 || password.Length > 128 || !IsWellFormedText(password))
+            return false;
+        bool visible = false;
+        foreach (Rune rune in password.EnumerateRunes())
+        {
+            UnicodeCategory category = Rune.GetUnicodeCategory(rune);
+            if (category == UnicodeCategory.Control || category == UnicodeCategory.Format)
+                return false;
+            if (!Rune.IsWhiteSpace(rune)) visible = true;
+        }
+        return visible;
+    }
+
+    static bool ConfirmNewPassword(string password, string repeated)
+    {
+        return ValidNewPassword(password) && string.Equals(password, repeated, StringComparison.Ordinal);
+    }
+
     static bool Register()
     {
         if (userCount >= UserCapacity)
@@ -582,10 +604,16 @@ class Program
             Console.WriteLine("Некоректний або вже зайнятий логін.");
             return false;
         }
-        string password = ReadPassword("Пароль (мінімум 4 символи): ");
-        if (password.Length < 4)
+        string password = ReadPassword("Пароль (4–128 символів): ");
+        if (!ValidNewPassword(password))
         {
-            Console.WriteLine("Пароль закороткий.");
+            Console.WriteLine("Некоректний пароль: потрібні 4–128 символів, не лише пробіли.");
+            return false;
+        }
+        string repeated = ReadPassword("Повторіть пароль: ");
+        if (!ConfirmNewPassword(password, repeated))
+        {
+            Console.WriteLine("Паролі не збігаються.");
             return false;
         }
         string name = ReadText("Прізвище та ім'я: ", true);
@@ -644,9 +672,9 @@ class Program
         }
         string newPassword = ReadPassword("Новий пароль: ");
         string repeat = ReadPassword("Повторіть новий пароль: ");
-        if (newPassword.Length < 4 || newPassword != repeat)
+        if (!ConfirmNewPassword(newPassword, repeat))
         {
-            Console.WriteLine("Паролі не збігаються або пароль закороткий.");
+            Console.WriteLine("Паролі не збігаються або новий пароль некоректний (4–128 символів).");
             return;
         }
         hashes[user] = PasswordHash(newPassword);
@@ -2078,6 +2106,9 @@ class Program
             CheckTest("Межі довжини логіна", ValidLogin("abc") && ValidLogin(new string('a', 20)) && !ValidLogin("ab") && !ValidLogin(new string('a', 21)), ref passed, ref total);
             CheckTest("Логін без невидимих символів", !ValidLogin("ab\u200Bcd") && !ValidLogin("ab cd") && !ValidLogin("ab\uD800cd") && ValidLogin("студент_1"), ref passed, ref total);
             CheckTest("Еквівалентність логінів Unicode", SameLogin("Їжак", "І\u0308ЖАК") && FindUser("STUDENT") == FindUser("student") && !SameLogin("admin", "student"), ref passed, ref total);
+            CheckTest("Межі довжини пароля", ValidNewPassword("abcd") && ValidNewPassword(new string('a', 128)) && !ValidNewPassword("abc") && !ValidNewPassword(new string('a', 129)), ref passed, ref total);
+            CheckTest("Некоректні символи пароля", !ValidNewPassword("    ") && !ValidNewPassword("abc\u0000") && !ValidNewPassword("abc\uD800") && ValidNewPassword("тест 123"), ref passed, ref total);
+            CheckTest("Підтвердження пароля", ConfirmNewPassword("test123", "test123") && !ConfirmNewPassword("test123", "TEST123") && !ConfirmNewPassword("abc", "abc"), ref passed, ref total);
             CheckTest("Нормалізація", Normalize("  Коваль   Іван  ") == "Коваль Іван", ref passed, ref total);
             CheckTest("Unicode NFC", Normalize("  І\u0308жак\tІван  ") == "Їжак Іван", ref passed, ref total);
             CheckTest("Ім’я з комбінованою літерою", IsValidText("І\u0308жак Іван", true), ref passed, ref total);
