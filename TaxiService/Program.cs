@@ -5,6 +5,91 @@ using System.Globalization;
 class Program
 {
         static void Main()
+                    // Пошук поїздок за умовою
+    static void SearchRides(int[] ids, string[] drivers,
+        DateTime[] dates, string[] pickupAddresses,
+        string[] destinationAddresses, double[] distances,
+        double[] rates, int[] paymentIds, int rideCount)
+    {
+        if (rideCount == 0)
+        {
+            Console.WriteLine("Поїздок поки немає.");
+            return;
+        }
+
+        Console.WriteLine("1 — Пошук за іменем водія");
+        Console.WriteLine("2 — Пошук за відстанню");
+
+        int mode = ReadInt("Ваш вибір: ", 1, 2);
+
+        string query = "";
+        double min = 0;
+        double max = 0;
+
+        if (mode == 1)
+        {
+            query = ReadText("Введіть частину імені водія: ");
+        }
+        else
+        {
+            min = ReadDouble("Відстань від: ", 0, 1000);
+            max = ReadDouble("Відстань до: ", 0, 1000);
+
+            if (min > max)
+            {
+                Console.WriteLine("Некоректний діапазон.");
+                return;
+            }
+        }
+
+        int found = 0;
+
+        for (int i = 0; i < rideCount; i++)
+        {
+            bool match;
+
+            if (mode == 1)
+            {
+                match = drivers[i].Contains(
+                    query, StringComparison.OrdinalIgnoreCase);
+            }
+            else
+            {
+                match = distances[i] >= min
+                    && distances[i] <= max;
+            }
+
+            if (match)
+            {
+                if (found == 0)
+                {
+                    Console.WriteLine(
+                        "№ | Водій | Дата й час | Подача | Призначення | Км | Тариф | Оплата | Сума");
+                    Console.WriteLine(new string('-', 120));
+                }
+
+                double cost = CalculateRideCost(
+                    distances[i], rates[i]);
+
+                Console.WriteLine(
+                    $"{ids[i]} | {drivers[i]} | " +
+                    $"{dates[i]:dd.MM.yyyy HH:mm} | " +
+                    $"{pickupAddresses[i]} | " +
+                    $"{destinationAddresses[i]} | " +
+                    $"{distances[i]:F2} | {rates[i]:F2} | " +
+                    $"{paymentIds[i]} | {cost:F2}");
+
+                found++;
+            }
+        }
+
+        if (found == 0)
+            Console.WriteLine("Нічого не знайдено.");
+        else
+            Console.WriteLine($"Знайдено поїздок: {found}");
+    }
+
+
     {
         Console.OutputEncoding = Encoding.UTF8;
         bool running = true;
@@ -43,6 +128,10 @@ class Program
                     break;
 
                 case "3":
+                    SearchRides(ids, drivers, dates, pickupAddresses,
+                          destinationAddresses, distances, rates,
+                          paymentIds, rideCount);
+                    break;
                 case "4":
                 case "5":
                 case "6":
@@ -99,7 +188,7 @@ class Program
         Console.WriteLine("=== Служба таксі ===");
         Console.WriteLine("1 — Показати всі поїздки");
         Console.WriteLine("2 — Додати поїздку");
-        Console.WriteLine("3 — Знайти поїздку (поки не зроблено)");
+        Console.WriteLine("3 — Знайти поїздку");
         Console.WriteLine("4 — Змінити поїздку (поки не зроблено)");
         Console.WriteLine("5 — Видалити поїздку (поки не зроблено)");
         Console.WriteLine("6 — Зведена таблиця (поки не зроблено)");
