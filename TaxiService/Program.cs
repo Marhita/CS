@@ -777,7 +777,7 @@ class Program
             string[] rd = new string[ids.Length], rpick = new string[ids.Length], rdest = new string[ids.Length];
             DateTime[] rt = new DateTime[ids.Length];
             double[] rdist = new double[ids.Length], rrate = new double[ids.Length];
-            int rc = 0, nr;
+            int rc = 0, nr, excess = 0;
             using (StreamReader reader = new StreamReader(rp, Encoding.UTF8))
             {
                 nr = ReadNextId(reader);
@@ -787,7 +787,7 @@ class Program
                 {
                     number++;
                     string[] p = line.Split('\t');
-                    CheckFileRow(p.Length == 8 && rc < ids.Length, rp, number);
+                    CheckFileRow(p.Length == 8, rp, number);
                     int id = 0, payment = 0;
                     DateTime date = default;
                     double distance = 0, rate = 0;
@@ -801,6 +801,7 @@ class Program
                     for (int j = 0; j < cc; j++) if (ci[j] == payment) paymentExists = true;
                     CheckFileRow(paymentExists, rp, number);
                     for (int j = 0; j < rc; j++) CheckFileRow(ri[j] != id, rp, number);
+                    if (rc >= ids.Length) { excess++; continue; }
                     ri[rc] = id; rd[rc] = driver; rt[rc] = date; rpick[rc] = pickup; rdest[rc] = destination;
                     rdist[rc] = distance; rrate[rc] = rate; rpays[rc] = payment; rc++;
                 }
@@ -815,6 +816,7 @@ class Program
             catCount = cc; nextCatId = nc; userCount = uc; nextUserId = nu; rideCount = rc; nextId = nr;
             dirty = false;
             Console.WriteLine($"Завантажено: {rideCount} поїздок, {catCount} способів оплати, {userCount} користувачів.");
+            if (excess > 0) Console.WriteLine($"Не вмістилося записів: {excess}. Початковий файл не змінено.");
             return true;
         }
         catch (UnauthorizedAccessException ex) { Console.WriteLine("Немає доступу: " + ex.Message); }
@@ -999,7 +1001,17 @@ class Program
         catch (ArgumentException) { Console.WriteLine("Некоректний шлях до файлу."); return; }
         catch (NotSupportedException) { Console.WriteLine("Формат шляху не підтримується."); return; }
         Console.WriteLine($"Прочитано: {read}; прийнято: {accepted}; відкинуто: {rejected}; не вмістилося: {overflow}.");
-        if (accepted == 0) { Console.WriteLine("Немає прийнятих записів. Поточні дані збережено."); return; }
+        if (accepted == 0)
+        {
+            if (replace && read == 0 && row == 1)
+            {
+                // CSV тільки із заголовком означає порожнє сховище.
+                rideCount = 0; dirty = true;
+                Console.WriteLine("Сховище замінено порожнім CSV.");
+            }
+            else Console.WriteLine("Немає прийнятих записів. Поточні дані збережено.");
+            return;
+        }
         if (replace) rideCount = 0;
         for (int i = 0; i < accepted; i++)
         {
@@ -1032,9 +1044,14 @@ class Program
         }
     }
 
-    static void Main()
+    static void Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        if (args.Length == 1 && args[0] == "--self-test")
+        {
+            Environment.ExitCode = RunSelfTests();
+            return;
+        }
         bool running = true;
 
         const int Capacity = 100;
@@ -1515,6 +1532,12 @@ class Program
             return;
         }
 
+        if (nextId >= int.MaxValue)
+        {
+            Console.WriteLine("Вичерпано номери поїздок.");
+            return;
+        }
+
         if (!HasActivePayments())
         {
             Console.WriteLine("Немає активних способів оплати. Відкрийте довідник (пункт 16).");
@@ -1584,6 +1607,12 @@ class Program
         if (ids.Length - rideCount < 6)
         {
             Console.WriteLine("Недостатньо вільного місця.");
+            return;
+        }
+
+        if (nextId > int.MaxValue - 6)
+        {
+            Console.WriteLine("Вичерпано номери поїздок.");
             return;
         }
 
@@ -1933,5 +1962,104 @@ class Program
         Console.WriteLine($"\n=== Зведена таблиця за {year} рік: {(sumMode ? "відстань, км" : "кількість поїздок")} ===");
         double[,] grid = BuildGrid(paymentIds, dates, distances, rideCount, year, sumMode);
         PrintPaymentGrid(grid, sumMode);
+    }
+
+    // Лабораторна 17: самоперевірка у тимчасовій папці.
+    static void CheckTest(string name, bool condition, ref int passed, ref int total)
+    {
+        total++;
+        if (condition) passed++;
+        Console.WriteLine($"[{(condition ? "OK" : "FAIL")}] {name}");
+    }
+
+    static int RunSelfTests()
+    {
+        string original = Directory.GetCurrentDirectory();
+        string temporary = Path.Combine(Path.GetTempPath(), "TaxiTests-" + Guid.NewGuid().ToString("N"));
+        TextReader oldInput = Console.In;
+        int passed = 0, total = 0;
+        Directory.CreateDirectory(temporary);
+        try
+        {
+            Directory.SetCurrentDirectory(temporary);
+            InitializePayments();
+            InitializeUsers();
+            int admin = FindUser("admin");
+            AddUser("student", "Тестовий Користувач", "test123", UserRole);
+            CheckTest("Ролі користувачів", RequireAdmin(admin) && !RequireAdmin(FindUser("student")), ref passed, ref total);
+            CheckTest("Відбиток пароля", PasswordHash("test123") == hashes[FindUser("student")] && PasswordHash("wrong") != hashes[FindUser("student")], ref passed, ref total);
+            CheckTest("Нормалізація", Normalize("  Коваль   Іван  ") == "Коваль Іван", ref passed, ref total);
+            CheckTest("Перевірка імені", IsValidText("Коваль Іван", true) && !IsValidText("123", true) && !IsValidText("А", true), ref passed, ref total);
+            CheckTest("Пошук без регістру", TextMatches("Коваль Іван", "кОвАлЬ", false) && TextMatches("Коваль Іван", "ков", true) && !TextMatches("Коваль Іван", "іван", true), ref passed, ref total);
+            CheckTest("Ширина таблиці", Fit("123456789", 6) == "123..." && Fit("А", 3).Length == 3, ref passed, ref total);
+            CheckTest("Дубль у довіднику", !AddPaymentValue("  готівка  "), ref passed, ref total);
+            CheckTest("Межі відстані", ParseFileDouble("0.1", 0.1, 1000, out _) && ParseFileDouble("1000", 0.1, 1000, out _) && !ParseFileDouble("-0.9", 0.1, 1000, out _) && !ParseFileDouble("1001", 0.1, 1000, out _), ref passed, ref total);
+            CheckTest("Некоректне число", !ParseFileDouble("NaN", 0.1, 1000, out _) && !ParseFileDouble("abc", 0.1, 1000, out _), ref passed, ref total);
+            int[] ids = new int[6], payments = new int[6];
+            string[] drivers = new string[6], pickups = new string[6], destinations = new string[6];
+            DateTime[] dates = new DateTime[6];
+            double[] distances = new double[6], rates = new double[6];
+            int count = 0, next = 1;
+            DateTime start = DateTime.Today.AddDays(-1), end = DateTime.Today;
+            CalculateRideSummary(ids, drivers, dates, distances, rates, count, start, end,
+                out int n, out double revenue, out double min, out int minId, out double max, out int maxId,
+                out double avg, out _, out _, out _, out _);
+            CheckTest("Порожнє сховище", n == 0 && avg == 0 && minId == -1 && maxId == -1, ref passed, ref total);
+            FillTestRides(admin, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count, ref next);
+            CheckTest("Шість записів", count == 6 && next == 7 && ids[5] == 6, ref passed, ref total);
+            AddRide(admin, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count, ref next);
+            CheckTest("Повне сховище", count == 6 && next == 7, ref passed, ref total);
+            CalculateRideSummary(ids, drivers, dates, distances, rates, count, start, end,
+                out n, out revenue, out min, out minId, out max, out maxId,
+                out avg, out _, out _, out int groups, out double shift);
+            CheckTest("Підсумки", n == 6 && revenue == 796 && min == 3 && minId == 3 && max == 12 && maxId == 4 && Math.Abs(avg - 44.0 / 6) < 1e-9 && groups == 3 && shift == 796, ref passed, ref total);
+            CheckTest("Неіснуючий номер", FindRideIndex(ids, count, 999) == -1, ref passed, ref total);
+            double[,] grid = BuildGrid(payments, dates, distances, count, start.Year, true);
+            double sum = 0;
+            for (int i = 0; i < grid.GetLength(0); i++)
+                for (int j = 0; j < grid.GetLength(1); j++) sum += grid[i, j];
+            CheckTest("Зведена таблиця", sum == 44, ref passed, ref total);
+            Console.SetIn(new StringReader("\n"));
+            CheckTest("Enter залишає старе поле", EditText("Тест", "Стара адреса") == "Стара адреса", ref passed, ref total);
+            Console.SetIn(new StringReader("1\nтак\n"));
+            DeleteRide(admin, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count);
+            CheckTest("Видалення першого", count == 5 && ids[0] == 2 && drivers[0] == "Петренко Олег" && distances[0] == 8 && rates[0] == 20 && payments[0] == 2 && dates[0] == start.AddHours(9) && pickups[0] == "вул. Собранецька, 15" && destinations[0] == "Залізничний вокзал", ref passed, ref total);
+            Console.SetIn(new StringReader("6\nтак\n"));
+            DeleteRide(admin, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count);
+            CheckTest("Видалення останнього", count == 4 && ids[3] == 5 && ids[4] == 0, ref passed, ref total);
+            CheckTest("CSV: лапки та роздільник", TrySplitCsv("1;Коваль;дата;" + Escape("вул.; \"А\"") + ";адреса;1;2;3", out string[] fields) && fields[3] == "вул.; \"А\"" && !TrySplitCsv("1;2", out _), ref passed, ref total);
+            string path = "test.csv";
+            ExportCsv(path, ids, drivers, dates, pickups, destinations, distances, rates, payments, count);
+            CheckTest("Експорт", File.Exists(path) && File.ReadAllLines(path).Length == 5, ref passed, ref total);
+            File.AppendAllText(path, "битий рядок\n");
+            ImportCsv(path, false, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count, ref next);
+            CheckTest("Імпорт і переповнення", count == 6 && next == 9 && ids[4] == 7 && ids[5] == 8, ref passed, ref total);
+            CheckTest("Збереження", SaveData(ids, drivers, dates, pickups, destinations, distances, rates, payments, count, next), ref passed, ref total);
+            int[] smallIds = new int[3], smallPayments = new int[3];
+            string[] smallDrivers = new string[3], smallPickups = new string[3], smallDestinations = new string[3];
+            DateTime[] smallDates = new DateTime[3];
+            double[] smallDistances = new double[3], smallRates = new double[3];
+            int smallCount = 0, smallNext = 1;
+            bool loaded = LoadData(smallIds, smallDrivers, smallDates, smallPickups, smallDestinations,
+                smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext);
+            CheckTest("Завантаження 6 записів у масив на 3", loaded && smallCount == 3 && smallNext == next && smallIds[0] == 2, ref passed, ref total);
+            File.WriteAllText("empty.csv", CsvHeader + "\n");
+            ImportCsv("empty.csv", true, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count, ref next);
+            CheckTest("Заміна порожнім CSV", count == 0 && next == 9, ref passed, ref total);
+            int exhausted = int.MaxValue;
+            AddRide(admin, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count, ref exhausted);
+            FillTestRides(admin, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count, ref exhausted);
+            CheckTest("Вичерпання номерів", count == 0 && exhausted == int.MaxValue, ref passed, ref total);
+            ImportCsv("missing.csv", false, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count, ref next);
+            CheckTest("Відсутній CSV не змінює дані", count == 0 && next == 9, ref passed, ref total);
+            Console.WriteLine($"\nУспішно: {passed}/{total}");
+            return passed == total ? 0 : 1;
+        }
+        finally
+        {
+            Console.SetIn(oldInput);
+            Directory.SetCurrentDirectory(original);
+            Directory.Delete(temporary, true);
+        }
     }
 }
