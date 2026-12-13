@@ -12,9 +12,28 @@ class Program
     static int catCount = 0;
     static int nextCatId = 1;
 
-    // Нормалізація: обрізаємо крайні та стискаємо внутрішні пробіли.
+    // Перевіряємо, що UTF-16 не містить непарних сурогатів.
+    static bool IsWellFormedText(string value)
+    {
+        for (int i = 0; i < value.Length; i++)
+        {
+            if (char.IsHighSurrogate(value[i]))
+            {
+                if (i + 1 >= value.Length || !char.IsLowSurrogate(value[i + 1]))
+                    return false;
+                i++;
+            }
+            else if (char.IsLowSurrogate(value[i])) return false;
+        }
+        return true;
+    }
+
+    // Нормалізація: Unicode NFC, крайні та внутрішні пробіли.
     static string Normalize(string input)
     {
+        // Некоректний UTF-16 залишаємо для відхилення валідатором.
+        if (!IsWellFormedText(input)) return input;
+        input = input.Normalize(NormalizationForm.FormC);
         StringBuilder result = new StringBuilder();
         bool space = false;
         foreach (char c in input)
@@ -44,6 +63,8 @@ class Program
 
     static bool IsValidText(string value, bool driverName)
     {
+        if (!IsWellFormedText(value)) return false;
+        value = value.Normalize(NormalizationForm.FormC);
         if (value.Length < 2) return false;
         int letters = 0;
         foreach (char c in value)
@@ -736,7 +757,7 @@ class Program
                     CheckFileRow(p.Length == 3 && cc < CatCapacity, cp, number);
                     int id = 0;
                     bool active = false;
-                    string name = DecodeField(p[1]);
+                    string name = Normalize(DecodeField(p[1]));
                     CheckFileRow(ParseFileInt(p[0], out id) && id > 0 && id < nc &&
                         bool.TryParse(p[2], out active) && IsValidText(name, false) && name == Normalize(name), cp, number);
                     for (int j = 0; j < cc; j++)
@@ -2034,6 +2055,9 @@ class Program
             CheckTest("Ролі користувачів", RequireAdmin(admin) && !RequireAdmin(FindUser("student")), ref passed, ref total);
             CheckTest("Відбиток пароля", PasswordHash("test123") == hashes[FindUser("student")] && PasswordHash("wrong") != hashes[FindUser("student")], ref passed, ref total);
             CheckTest("Нормалізація", Normalize("  Коваль   Іван  ") == "Коваль Іван", ref passed, ref total);
+            CheckTest("Unicode NFC", Normalize("  І\u0308жак\tІван  ") == "Їжак Іван", ref passed, ref total);
+            CheckTest("Ім’я з комбінованою літерою", IsValidText("І\u0308жак Іван", true), ref passed, ref total);
+            CheckTest("Некоректний UTF-16", !IsValidText("А\uD800Б", true) && !IsValidText("А\uDC00Б", false), ref passed, ref total);
             CheckTest("Перевірка імені", IsValidText("Коваль Іван", true) && !IsValidText("123", true) && !IsValidText("А", true), ref passed, ref total);
             CheckTest("Пошук без регістру", TextMatches("Коваль Іван", "кОвАлЬ", false) && TextMatches("Коваль Іван", "ков", true) && !TextMatches("Коваль Іван", "іван", true), ref passed, ref total);
             CheckTest("Ширина таблиці", Fit("123456789", 6) == "123..." && Fit("А", 3).Length == 3, ref passed, ref total);
