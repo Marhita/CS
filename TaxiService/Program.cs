@@ -216,6 +216,63 @@ class Program
         Console.WriteLine($"Вартість: {CalculateRideCost(distances[index], rates[index]):F2} грн");
     }
 
+    // Видалення поїздки за номером зі зсувом усіх масивів
+    static void DeleteRide(int[] ids, string[] drivers,
+        DateTime[] dates, string[] pickupAddresses,
+        string[] destinationAddresses, double[] distances,
+        double[] rates, int[] paymentIds, ref int rideCount)
+    {
+        if (rideCount == 0)
+        {
+            Console.WriteLine("Поїздок поки немає.");
+            return;
+        }
+
+        int id = ReadInt("Номер поїздки для видалення: ", 1, int.MaxValue);
+        int index = FindRideIndex(ids, rideCount, id);
+
+        if (index == -1)
+        {
+            Console.WriteLine("Поїздку не знайдено.");
+            return;
+        }
+
+        Console.WriteLine($"Поїздка №{id}: {drivers[index]}, {dates[index]:dd.MM.yyyy HH:mm}");
+        Console.Write("Видалити поїздку? (так/ні): ");
+        string answer = (Console.ReadLine() ?? "").Trim();
+        if (!answer.Equals("так", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("Видалення скасовано.");
+            return;
+        }
+
+        // Зсуваємо всі поля синхронно, щоб зберегти цілісність записів.
+        for (int i = index; i < rideCount - 1; i++)
+        {
+            ids[i] = ids[i + 1];
+            drivers[i] = drivers[i + 1];
+            dates[i] = dates[i + 1];
+            pickupAddresses[i] = pickupAddresses[i + 1];
+            destinationAddresses[i] = destinationAddresses[i + 1];
+            distances[i] = distances[i + 1];
+            rates[i] = rates[i + 1];
+            paymentIds[i] = paymentIds[i + 1];
+        }
+
+        rideCount--;
+        // Очищаємо звільнену комірку кожного масиву.
+        ids[rideCount] = 0;
+        drivers[rideCount] = "";
+        dates[rideCount] = default;
+        pickupAddresses[rideCount] = "";
+        destinationAddresses[rideCount] = "";
+        distances[rideCount] = 0;
+        rates[rideCount] = 0;
+        paymentIds[rideCount] = 0;
+
+        Console.WriteLine($"Поїздку №{id} видалено. Залишилося записів: {rideCount}.");
+    }
+
     static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -266,6 +323,11 @@ class Program
                     break;
 
                 case "5":
+                    DeleteRide(ids, drivers, dates, pickupAddresses,
+                        destinationAddresses, distances, rates,
+                        paymentIds, ref rideCount);
+                    break;
+
                 case "6":
                 case "7":
                 case "8":
@@ -322,7 +384,7 @@ class Program
         Console.WriteLine("2 — Додати поїздку");
         Console.WriteLine("3 — Знайти поїздку");
         Console.WriteLine("4 — Змінити поїздку");
-        Console.WriteLine("5 — Видалити поїздку (поки не зроблено)");
+        Console.WriteLine("5 — Видалити поїздку");
         Console.WriteLine("6 — Зведена таблиця (поки не зроблено)");
         Console.WriteLine("7 — Зберегти у файл (поки не зроблено)");
         Console.WriteLine("8 — Завантажити з файлу (поки не зроблено)");
