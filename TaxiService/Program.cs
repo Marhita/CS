@@ -263,6 +263,8 @@ int count = 0;
         }
 
         Console.WriteLine($"Усього записів: {count}");
+        }
+    
         static void FindMax(double[] values, int count,
         out double max, out int number)
     {
@@ -307,7 +309,8 @@ int count = 0;
         Console.WriteLine($"Масив до виклику: {values[0]}");
         ChangeArray(values);
         Console.WriteLine($"Масив після виклику: {values[0]}");
-        // Видалення елемента зі зсувом масиву
+        }
+        
     static void RemoveAt(double[] values, ref int count, int index)
     {
         if (index < 0 || index >= count)
