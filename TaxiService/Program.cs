@@ -840,6 +840,198 @@ class Program
         }
     }
 
+    // Лабораторна 16. CSV з роздільником «;» та форматом файлів UTF-8.
+    const char CsvSeparator = ';';
+    const string CsvHeader = "Номер;Водій;Дата й час;Адреса подачі;Адреса призначення;Відстань;Тариф;Код оплати";
+
+    static string Escape(string value)
+    {
+        if (value.Contains(CsvSeparator) || value.Contains('"') ||
+            value.Contains('\r') || value.Contains('\n'))
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        return value;
+    }
+
+    // Розбираємо один фізичний рядок, підтримуючи роздільники та подвоєні лапки.
+    // Перенесення рядка в полі не допускаються перевіркою тексту поїздки.
+    static bool TrySplitCsv(string line, out string[] fields)
+    {
+        fields = new string[8];
+        int field = 0;
+        int state = 0; // 0 — початок, 1 — звичайний текст, 2 — лапки, 3 — після лапок
+        StringBuilder value = new StringBuilder();
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (state == 2)
+            {
+                if (c == '"')
+                {
+                    if (i + 1 < line.Length && line[i + 1] == '"')
+                    { value.Append('"'); i++; }
+                    else state = 3;
+                }
+                else value.Append(c);
+            }
+            else if (c == CsvSeparator)
+            {
+                if (field >= fields.Length - 1) return false;
+                fields[field++] = value.ToString();
+                value.Clear();
+                state = 0;
+            }
+            else if (state == 3) return false;
+            else if (c == '"')
+            {
+                if (state != 0) return false;
+                state = 2;
+            }
+            else { value.Append(c); state = 1; }
+        }
+        if (state == 2 || field != fields.Length - 1) return false;
+        fields[field] = value.ToString();
+        return true;
+    }
+
+    static string CsvPath()
+    {
+        Console.Write("Шлях до CSV (Enter — data/rides.csv): ");
+        string path = (Console.ReadLine() ?? "").Trim();
+        return path.Length == 0 ? Path.Combine(DataFolder, "rides.csv") : path;
+    }
+
+    static bool FileIsBusy(IOException ex)
+    {
+        int code = ex.HResult & 0xFFFF;
+        return code == 32 || code == 33 || code == 11 || code == 16;
+    }
+
+    static void ExportCsv(string path, int[] ids, string[] drivers, DateTime[] dates,
+        string[] pickups, string[] destinations, double[] distances, double[] rates,
+        int[] paymentIds, int rideCount)
+    {
+        try
+        {
+            if (path == Path.Combine(DataFolder, "rides.csv")) Directory.CreateDirectory(DataFolder);
+            if (File.Exists(path) && !AskYes("CSV вже існує. Перезаписати?")) return;
+            using (StreamWriter writer = new StreamWriter(path, false, new UTF8Encoding(true)))
+            {
+                writer.WriteLine(CsvHeader);
+                for (int i = 0; i < rideCount; i++)
+                    writer.WriteLine(string.Join(CsvSeparator.ToString(),
+                        ids[i].ToString(FileCulture), Escape(drivers[i]),
+                        dates[i].ToString(FileDateFormat, FileCulture), Escape(pickups[i]),
+                        Escape(destinations[i]), FileNumber(distances[i]), FileNumber(rates[i]),
+                        paymentIds[i].ToString(FileCulture)));
+            }
+            Console.WriteLine($"Експортовано записів: {rideCount}. Файл: {Path.GetFullPath(path)}");
+        }
+        catch (DirectoryNotFoundException) { Console.WriteLine("Папку не знайдено."); }
+        catch (FileNotFoundException) { Console.WriteLine("Файл не знайдено."); }
+        catch (UnauthorizedAccessException) { Console.WriteLine("Немає прав на запис у файл."); }
+        catch (IOException ex) when (FileIsBusy(ex)) { Console.WriteLine("Файл зайнятий іншою програмою. Закрийте його."); }
+        catch (IOException ex) { Console.WriteLine("Помилка запису CSV: " + ex.Message + ". Перевірте, чи файл не відкритий в Excel."); }
+        catch (ArgumentException) { Console.WriteLine("Некоректний шлях до файлу."); }
+        catch (NotSupportedException) { Console.WriteLine("Формат шляху не підтримується."); }
+    }
+
+    static void ImportCsv(string path, bool replace, int[] ids, string[] drivers, DateTime[] dates,
+        string[] pickups, string[] destinations, double[] distances, double[] rates,
+        int[] paymentIds, ref int rideCount, ref int nextId)
+    {
+        // Тимчасові паралельні масиви: помилка читання не руйнує наявні дані.
+        int capacity = ids.Length;
+        int[] ti = new int[capacity], tp = new int[capacity];
+        string[] td = new string[capacity], ta = new string[capacity], tb = new string[capacity];
+        DateTime[] tt = new DateTime[capacity];
+        double[] tx = new double[capacity], tr = new double[capacity];
+        int accepted = 0, rejected = 0, read = 0, overflow = 0, row = 0;
+        int available = replace ? capacity : capacity - rideCount;
+        try
+        {
+            using (StreamReader reader = new StreamReader(path, Encoding.UTF8))
+            {
+                string? line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    row++;
+                    if (row == 1 && line == CsvHeader) continue;
+                    read++;
+                    string reason = "";
+                    int sourceId = 0, payment = 0;
+                    DateTime date = default;
+                    double distance = 0, rate = 0;
+                    string driver = "", pickup = "", destination = "";
+                    if (!TrySplitCsv(line, out string[] f)) reason = "неправильна кількість полів або лапки";
+                    else
+                    {
+                        driver = Normalize(f[1]); pickup = Normalize(f[3]); destination = Normalize(f[4]);
+                        if (!ParseFileInt(f[0], out sourceId) || sourceId <= 0) reason = "некоректний номер";
+                        else if (!IsValidText(driver, true) || !IsValidText(pickup, false) || !IsValidText(destination, false))
+                            reason = "некоректне ім'я або адреса";
+                        else if (!DateTime.TryParseExact(f[2], FileDateFormat, FileCulture, DateTimeStyles.None, out date) || date > DateTime.Now)
+                            reason = "некоректна дата";
+                        else if (!ParseFileDouble(f[5], 0.1, 1000, out distance) || !ParseFileDouble(f[6], 1, 1000, out rate))
+                            reason = "некоректна відстань або тариф";
+                        else if (!ParseFileInt(f[7], out payment) || CategoryIndex(payment) < 0)
+                            reason = "невідомий спосіб оплати";
+                        else if (accepted >= available) { reason = "сховище заповнене"; overflow++; }
+                        else if (nextId >= int.MaxValue - accepted) reason = "вичерпано номери записів";
+                    }
+                    if (reason.Length != 0)
+                    {
+                        rejected++;
+                        Console.WriteLine($"Рядок {row}: {reason}.");
+                        continue;
+                    }
+                    // Нові номери призначає програма: уникнення конфліктів при імпорті.
+                    ti[accepted] = nextId + accepted; td[accepted] = driver; tt[accepted] = date;
+                    ta[accepted] = pickup; tb[accepted] = destination; tx[accepted] = distance;
+                    tr[accepted] = rate; tp[accepted] = payment; accepted++;
+                }
+            }
+        }
+        catch (DirectoryNotFoundException) { Console.WriteLine("Папку не знайдено. Дані не змінено."); return; }
+        catch (FileNotFoundException) { Console.WriteLine("CSV-файл не знайдено. Дані не змінено."); return; }
+        catch (UnauthorizedAccessException) { Console.WriteLine("Немає прав на читання файлу."); return; }
+        catch (IOException ex) when (FileIsBusy(ex)) { Console.WriteLine("Файл зайнятий іншою програмою."); return; }
+        catch (IOException ex) { Console.WriteLine("Помилка читання CSV: " + ex.Message); return; }
+        catch (ArgumentException) { Console.WriteLine("Некоректний шлях до файлу."); return; }
+        catch (NotSupportedException) { Console.WriteLine("Формат шляху не підтримується."); return; }
+        Console.WriteLine($"Прочитано: {read}; прийнято: {accepted}; відкинуто: {rejected}; не вмістилося: {overflow}.");
+        if (accepted == 0) { Console.WriteLine("Немає прийнятих записів. Поточні дані збережено."); return; }
+        if (replace) rideCount = 0;
+        for (int i = 0; i < accepted; i++)
+        {
+            int k = rideCount++;
+            ids[k] = ti[i]; drivers[k] = td[i]; dates[k] = tt[i]; pickups[k] = ta[i]; destinations[k] = tb[i];
+            distances[k] = tx[i]; rates[k] = tr[i]; paymentIds[k] = tp[i];
+        }
+        nextId += accepted;
+        dirty = true;
+        Console.WriteLine($"У сховищі: {rideCount}. Для постійного збереження виберіть пункт 7.");
+    }
+
+    static void CsvMenu(int currentUser, int[] ids, string[] drivers, DateTime[] dates,
+        string[] pickups, string[] destinations, double[] distances, double[] rates,
+        int[] paymentIds, ref int rideCount, ref int nextId)
+    {
+        if (!RequireAdmin(currentUser)) return;
+        Console.WriteLine("1 — Експорт CSV; 2 — Імпорт CSV; 0 — Назад");
+        int action = ReadInt("Ваш вибір: ", 0, 2);
+        if (action == 0) return;
+        if (action == 1)
+            ExportCsv(CsvPath(), ids, drivers, dates, pickups, destinations, distances, rates, paymentIds, rideCount);
+        else
+        {
+            Console.WriteLine("1 — Додати до наявних; 2 — Замінити всі поїздки; 0 — Назад");
+            int mode = ReadInt("Ваш вибір: ", 0, 2);
+            if (mode == 0 || (mode == 2 && !AskYes("Замінити всі наявні поїздки?"))) return;
+            ImportCsv(CsvPath(), mode == 2, ids, drivers, dates, pickups, destinations,
+                distances, rates, paymentIds, ref rideCount, ref nextId);
+        }
+    }
+
     static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -939,7 +1131,9 @@ class Program
                     }
                     break;
                 case "9":
-                    if (RequireAdmin(currentUser)) Console.WriteLine("Поки не зроблено.");
+                    CsvMenu(currentUser, ids, drivers, dates, pickupAddresses,
+                        destinationAddresses, distances, rates, paymentIds,
+                        ref rideCount, ref nextId);
                     break;
 
                 case "10":
@@ -1004,7 +1198,7 @@ class Program
         Console.WriteLine("6 — Зведена таблиця");
         if (admin) Console.WriteLine("7 — Зберегти у файл");
         if (admin) Console.WriteLine("8 — Завантажити з файлу");
-        if (admin) Console.WriteLine("9 — Експорт CSV (поки не зроблено)");
+        if (admin) Console.WriteLine("9 — Експорт та імпорт CSV");
         if (admin) Console.WriteLine("10 — Додати тестові поїздки");
         Console.WriteLine("11 — Виторг водіїв за зміну");
         Console.WriteLine("12 — Про програму");
