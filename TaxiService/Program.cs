@@ -541,9 +541,14 @@ class Program
             rates[rideCount] = testRates[i];
             paymentIds[rideCount] = testPayments[i];
 
-            rideCount++;
+                       rideCount++;
             nextId++;
-            // Підрахунок виторгу одного водія за зміну
+        }
+
+        Console.WriteLine("Додано 6 тестових поїздок.");
+    }
+
+    // Підрахунок виторгу одного водія за зміну
     static double CalculateDriverRevenue(
         string[] drivers, DateTime[] dates,
         double[] distances, double[] rates,
@@ -613,14 +618,6 @@ class Program
             Console.WriteLine("За цю зміну поїздок немає.");
         else
             Console.WriteLine($"{"Загальний виторг",-25} {grandTotal,15:F2}");
-    }            rideCount++;
-            nextId++;
-        }
-
-        Console.WriteLine("Додано 6 тестових поїздок.");
-    }
-
-    // Підрахунок виторгу одного водія за зміну
-
+    }          
     }
 }
