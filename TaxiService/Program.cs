@@ -11,7 +11,82 @@ class Program
     static int catCount = 0;
     static int nextCatId = 1;
 
-    // Пошук поїздок за умовою
+    // Нормалізація: обрізаємо крайні та стискаємо внутрішні пробіли.
+    static string Normalize(string input)
+    {
+        StringBuilder result = new StringBuilder();
+        bool space = false;
+        foreach (char c in input)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                if (result.Length > 0) space = true;
+            }
+            else
+            {
+                if (space) result.Append(' ');
+                result.Append(c);
+                space = false;
+            }
+        }
+        return result.ToString();
+    }
+
+    // Фіксована ширина стовпця: обрізання з трьома крапками.
+    static string Fit(string value, int width)
+    {
+        if (width <= 0) return "";
+        if (value.Length <= width) return value.PadRight(width);
+        if (width <= 3) return new string('.', width);
+        return value.Substring(0, width - 3) + "...";
+    }
+
+    static bool IsValidText(string value, bool driverName)
+    {
+        if (value.Length < 2) return false;
+        int letters = 0;
+        foreach (char c in value)
+        {
+            if (char.IsControl(c)) return false;
+            if (char.IsLetter(c)) letters++;
+            else if (driverName && c != ' ' && c != '-' && c != '.' &&
+                c != '\'' && c != '’' && c != 'ʼ') return false;
+        }
+        return !driverName || letters >= 2;
+    }
+
+    static bool TextMatches(string value, string query, bool prefix)
+    {
+        value = Normalize(value);
+        query = Normalize(query);
+        return prefix ? value.StartsWith(query, StringComparison.OrdinalIgnoreCase)
+            : value.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool SameDriver(string first, string second)
+    {
+        return string.Equals(Normalize(first), Normalize(second),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    static void PrintRideHeader()
+    {
+        Console.WriteLine($"{"№",6} {Fit("Водій",20)} {Fit("Дата й час",18)} " +
+            $"{Fit("Подача",22)} {Fit("Призначення",22)} " +
+            $"{"Км",9} {"Тариф",9} {Fit("Оплата",16)} {"Сума",12}");
+        Console.WriteLine(new string('-', 142));
+    }
+
+    static void PrintRideRow(int id, string driver, DateTime date,
+        string pickup, string destination, double distance, double rate, int payment)
+    {
+        Console.WriteLine($"{id,6} {Fit(driver,20)} {Fit(date.ToString("dd.MM.yyyy HH:mm"),18)} " +
+            $"{Fit(pickup,22)} {Fit(destination,22)} " +
+            $"{distance,9:F2} {rate,9:F2} {Fit(CategoryName(payment),16)} " +
+            $"{CalculateRideCost(distance,rate),12:F2}");
+    }
+
+    // Пошук за всіма текстовими полями або діапазоном відстані.
     static void SearchRides(int[] ids, string[] drivers,
         DateTime[] dates, string[] pickupAddresses,
         string[] destinationAddresses, double[] distances,
@@ -22,79 +97,52 @@ class Program
             Console.WriteLine("Поїздок поки немає.");
             return;
         }
-
-        Console.WriteLine("1 — Пошук за іменем водія");
+        Console.WriteLine("1 — Пошук за частиною тексту");
         Console.WriteLine("2 — Пошук за відстанню");
-
-        int mode = ReadInt("Ваш вибір: ", 1, 2);
-
+        Console.WriteLine("3 — Пошук за початком тексту (StartsWith)");
+        int mode = ReadInt("Ваш вибір: ", 1, 3);
         string query = "";
-        double min = 0;
-        double max = 0;
-
-        if (mode == 1)
-        {
-            query = ReadText("Введіть частину імені водія: ");
-        }
-        else
+        double min = 0, max = 0;
+        if (mode == 2)
         {
             min = ReadDouble("Відстань від: ", 0, 1000);
             max = ReadDouble("Відстань до: ", 0, 1000);
-
             if (min > max)
             {
                 Console.WriteLine("Некоректний діапазон.");
                 return;
             }
         }
-
-        int found = 0;
-
-        for (int i = 0; i < rideCount; i++)
+        else
         {
-            bool match;
-
-            if (mode == 1)
+            while (query.Length == 0)
             {
-                match = drivers[i].Contains(
-                    query, StringComparison.OrdinalIgnoreCase);
-            }
-            else
-            {
-                match = distances[i] >= min
-                    && distances[i] <= max;
-            }
-
-            if (match)
-            {
-                if (found == 0)
-                {
-                    Console.WriteLine(
-                        "№ | Водій | Дата й час | Подача | Призначення | Км | Тариф | Оплата | Сума");
-                    Console.WriteLine(new string('-', 120));
-                }
-
-                double cost = CalculateRideCost(
-                    distances[i], rates[i]);
-
-                Console.WriteLine(
-                    $"{ids[i]} | {drivers[i]} | " +
-                    $"{dates[i]:dd.MM.yyyy HH:mm} | " +
-                    $"{pickupAddresses[i]} | " +
-                    $"{destinationAddresses[i]} | " +
-                    $"{distances[i]:F2} | {rates[i]:F2} | " +
-                    $"{CategoryName(paymentIds[i])} | {cost:F2}");
-
-                found++;
+                Console.Write("Введіть текст для пошуку: ");
+                query = Normalize(Console.ReadLine() ?? "");
+                if (query.Length == 0) Console.WriteLine("Пошук не може бути порожнім.");
             }
         }
-
-        if (found == 0)
-            Console.WriteLine("Нічого не знайдено.");
-        else
-            Console.WriteLine($"Знайдено поїздок: {found}");
+        int found = 0;
+        for (int i = 0; i < rideCount; i++)
+        {
+            string fields = "";
+            if (mode != 2)
+            {
+                if (TextMatches(drivers[i], query, mode == 3)) fields += "Водій; ";
+                if (TextMatches(pickupAddresses[i], query, mode == 3)) fields += "Адреса подачі; ";
+                if (TextMatches(destinationAddresses[i], query, mode == 3)) fields += "Адреса призначення; ";
+            }
+            bool match = mode == 2 ? distances[i] >= min && distances[i] <= max : fields.Length > 0;
+            if (!match) continue;
+            if (found == 0) PrintRideHeader();
+            PrintRideRow(ids[i], drivers[i], dates[i], pickupAddresses[i],
+                destinationAddresses[i], distances[i], rates[i], paymentIds[i]);
+            if (mode != 2) Console.WriteLine("      Збіг у полях: " + fields.TrimEnd(' ', ';'));
+            found++;
+        }
+        if (found == 0) Console.WriteLine("Нічого не знайдено.");
+        else Console.WriteLine($"Знайдено поїздок: {found}");
     }
-
 
     // Лінійний пошук індексу запису за його номером
     static int FindRideIndex(int[] ids, int rideCount, int id)
@@ -109,20 +157,20 @@ class Program
     }
 
     // Порожнє введення залишає попередній текст
-    static string EditText(string prompt, string current)
+    static string EditText(string prompt, string current, bool driverName = false)
     {
         while (true)
         {
             Console.Write($"{prompt} [{current}]: ");
-            string input = (Console.ReadLine() ?? "").Trim();
+            string input = Normalize(Console.ReadLine() ?? "");
 
             if (input.Length == 0)
                 return current;
 
-            if (input.Length >= 2)
+            if (IsValidText(input, driverName))
                 return input;
 
-            Console.WriteLine("Введіть мінімум два символи.");
+            Console.WriteLine(driverName ? "Ім’я повинно містити щонайменше дві літери, без цифр." : "Введіть мінімум два допустимі символи.");
         }
     }
 
@@ -209,7 +257,7 @@ class Program
         Console.WriteLine($"Редагування поїздки №{id}.");
         Console.WriteLine("Натисніть Enter, щоб залишити поле без змін.");
 
-        drivers[index] = EditText("Водій", drivers[index]);
+        drivers[index] = EditText("Водій", drivers[index], true);
         dates[index] = EditDate("Дата й час", dates[index]);
         pickupAddresses[index] = EditText("Адреса подачі", pickupAddresses[index]);
         destinationAddresses[index] = EditText("Адреса призначення", destinationAddresses[index]);
@@ -322,8 +370,7 @@ class Program
                 // Шукаємо водія лише серед уже накопичених підсумків.
                 int group = 0;
                 while (group < driverCount &&
-                    !string.Equals(shiftDrivers[group], drivers[i],
-                        StringComparison.OrdinalIgnoreCase))
+                    !SameDriver(shiftDrivers[group], drivers[i]))
                     group++;
 
                 if (group == driverCount)
@@ -378,7 +425,7 @@ class Program
         else
         {
             for (int i = 0; i < driverCount; i++)
-                Console.WriteLine($"{shiftDrivers[i],-25} {shiftRevenue[i],12:F2} грн");
+                Console.WriteLine($"{Fit(shiftDrivers[i],25)} {shiftRevenue[i],12:F2} грн");
             Console.WriteLine($"Разом за зміну: {shiftTotal:F2} грн");
         }
     }
@@ -770,19 +817,19 @@ class Program
         average = count > 0 ? sum / count : 0;
     }
     // Введення текстового значення
-    static string ReadText(string prompt)
+    static string ReadText(string prompt, bool driverName = false)
     {
         while (true)
         {
             Console.Write(prompt);
-            string value = (Console.ReadLine() ?? "").Trim();
+            string value = Normalize(Console.ReadLine() ?? "");
 
-            if (value.Length >= 2)
+            if (IsValidText(value, driverName))
             {
                 return value;
             }
 
-            Console.WriteLine("Введіть мінімум два символи.");
+            Console.WriteLine(driverName ? "Ім’я повинно містити щонайменше дві літери, без цифр." : "Введіть мінімум два допустимі символи.");
         }
     }
 
@@ -828,7 +875,7 @@ class Program
             return;
         }
 
-        string driver = ReadText("Водій: ");
+        string driver = ReadText("Водій: ", true);
 
         DateTime date = ReadDate("Дата й час (дд.мм.рррр гг:хх): ");
 
@@ -870,25 +917,11 @@ class Program
         }
 
         Console.WriteLine("\n=== Список поїздок ===");
-
-        Console.WriteLine(
-            $"{"№",4} {"Водій",-20} {"Дата й час",-18} " +
-            $"{"Подача",-25} {"Призначення",-25} " +
-            $"{"Км",8} {"Тариф",8} {"Оплата",-16} {"Сума",10}");
-
-        Console.WriteLine(new string('-', 134));
-
+        PrintRideHeader();
         for (int i = 0; i < rideCount; i++)
         {
-            double cost = CalculateRideCost(distances[i], rates[i]);
-
-            Console.WriteLine(
-                $"{ids[i],4} {drivers[i],-20} " +
-                $"{dates[i]:dd.MM.yyyy HH:mm}   " +
-                $"{pickupAddresses[i],-25} " +
-                $"{destinationAddresses[i],-25} " +
-                $"{distances[i],8:F2} {rates[i],8:F2} " +
-                $"{CategoryName(paymentIds[i]),-16} {cost,10:F2}");
+            PrintRideRow(ids[i], drivers[i], dates[i], pickupAddresses[i],
+                destinationAddresses[i], distances[i], rates[i], paymentIds[i]);
         }
 
         Console.WriteLine($"\nУсього поїздок: {rideCount}");
@@ -981,7 +1014,7 @@ class Program
 
         for (int i = 0; i < rideCount; i++)
         {
-            if (drivers[i] == driver
+            if (SameDriver(drivers[i], driver)
                 && dates[i] >= shiftStart
                 && dates[i] < shiftEnd)
             {
@@ -1014,7 +1047,7 @@ class Program
 
             for (int j = 0; j < i; j++)
             {
-                if (drivers[j] == drivers[i]
+                if (SameDriver(drivers[j], drivers[i])
                     && dates[j] >= shiftStart
                     && dates[j] < shiftEnd)
                 {
@@ -1029,7 +1062,7 @@ class Program
                     drivers, dates, distances, rates,
                     rideCount, drivers[i], shiftStart, shiftEnd);
 
-                Console.WriteLine($"{drivers[i],-25} {revenue,15:F2}");
+                Console.WriteLine($"{Fit(drivers[i],25)} {revenue,15:F2}");
 
                 grandTotal += revenue;
                 found++;
@@ -1053,8 +1086,8 @@ class Program
 
     static bool AddPaymentValue(string name)
     {
-        name = name.Trim();
-        if (name.Length < 2 || catCount >= CatCapacity)
+        name = Normalize(name);
+        if (!IsValidText(name, false) || catCount >= CatCapacity)
             return false;
         for (int i = 0; i < catCount; i++)
             if (string.Equals(catNames[i], name, StringComparison.OrdinalIgnoreCase))
@@ -1094,7 +1127,7 @@ class Program
         for (int i = 0; i < catCount; i++)
         {
             if (activeOnly && !catActive[i]) continue;
-            Console.WriteLine($"{catIds[i],5} {catNames[i],-25} {(catActive[i] ? "Активний" : "Вимкнений")}");
+            Console.WriteLine($"{catIds[i],5} {Fit(catNames[i],25)} {(catActive[i] ? "Активний" : "Вимкнений")}");
             shown++;
         }
         if (shown == 0) Console.WriteLine("Немає доступних позицій.");
@@ -1209,7 +1242,7 @@ class Program
         for (int i = 0; i < rows; i++)
         {
             double rowTotal = 0;
-            Console.Write($"{catNames[i],-25}");
+            Console.Write($"{Fit(catNames[i],25)}");
             for (int j = 0; j < cols; j++)
             {
                 double value = grid[i, j];
