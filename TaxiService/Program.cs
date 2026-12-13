@@ -1964,6 +1964,28 @@ class Program
         Console.WriteLine(equal ? "Перевірка підсумків: збігаються." : "Помилка підсумків.");
     }
 
+    // Незалежна звірка з початковими записами: пропущені коди не ховаються
+    // за формально рівними підсумками рядків і стовпців.
+    static bool VerifyPaymentGrid(double[,] grid, int[] paymentIds,
+        DateTime[] dates, double[] distances, int rideCount, int year,
+        bool sumMode, out double expected, out double actual, out int unknown)
+    {
+        expected = 0;
+        actual = 0;
+        unknown = 0;
+        for (int i = 0; i < rideCount; i++)
+        {
+            if (dates[i].Year != year) continue;
+            expected += sumMode ? distances[i] : 1;
+            if (CategoryIndex(paymentIds[i]) < 0) unknown++;
+        }
+        for (int i = 0; i < grid.GetLength(0); i++)
+            for (int j = 0; j < grid.GetLength(1); j++)
+                actual += grid[i, j];
+        return unknown == 0 && Math.Abs(expected - actual) <=
+            1e-8 * Math.Max(1, Math.Abs(expected));
+    }
+
     static void ShowPaymentGrid(int[] paymentIds, DateTime[] dates,
         double[] distances, int rideCount)
     {
@@ -1979,6 +2001,12 @@ class Program
         Console.WriteLine($"\n=== Зведена таблиця за {year} рік: {(sumMode ? "відстань, км" : "кількість поїздок")} ===");
         double[,] grid = BuildGrid(paymentIds, dates, distances, rideCount, year, sumMode);
         PrintPaymentGrid(grid, sumMode);
+        bool verified = VerifyPaymentGrid(grid, paymentIds, dates, distances,
+            rideCount, year, sumMode, out double expected, out double actual, out int unknown);
+        Console.WriteLine($"За початковими записами: {GridNumber(expected, sumMode)}; у таблиці: {GridNumber(actual, sumMode)}");
+        if (unknown > 0)
+            Console.WriteLine($"Записів з невідомим кодом оплати: {unknown}.");
+        Console.WriteLine(verified ? "Звірка з записами: успішна." : "Увага: таблиця не охоплює всі записи або підсумки не збігаються.");
     }
 
     // Лабораторна 17: самоперевірка у тимчасовій папці.
@@ -2042,6 +2070,18 @@ class Program
             for (int i = 0; i < grid.GetLength(0); i++)
                 for (int j = 0; j < grid.GetLength(1); j++) sum += grid[i, j];
             CheckTest("Зведена таблиця", sum == 44, ref passed, ref total);
+            CheckTest("Звірка сумарної відстані", VerifyPaymentGrid(grid, payments, dates, distances, count, start.Year, true, out double expectedKm, out double actualKm, out int unknownKm) && expectedKm == 44 && actualKm == 44 && unknownKm == 0, ref passed, ref total);
+            int[] gridIds = {catIds[0], catIds[0], int.MaxValue, catIds[1]};
+            DateTime[] gridDates = {new DateTime(2026, 1, 1), new DateTime(2026, 12, 31), new DateTime(2026, 1, 2), new DateTime(2025, 12, 31)};
+            double[] gridDistances = {2, 3, 4, 5};
+            double[,] checkGrid = BuildGrid(gridIds, gridDates, gridDistances, 4, 2026, false);
+            CheckTest("Звірка виявляє невідомий код", !VerifyPaymentGrid(checkGrid, gridIds, gridDates, gridDistances, 4, 2026, false, out double expectedCount, out double actualCount, out int missingCodes) && expectedCount == 3 && actualCount == 2 && missingCodes == 1, ref passed, ref total);
+            bool wasActive = catActive[0];
+            catActive[0] = false;
+            gridIds[2] = catIds[1];
+            checkGrid = BuildGrid(gridIds, gridDates, gridDistances, 4, 2026, false);
+            CheckTest("Вимкнена оплата та межі року у таблиці", VerifyPaymentGrid(checkGrid, gridIds, gridDates, gridDistances, 4, 2026, false, out _, out double checkedCount, out _) && checkedCount == 3 && checkGrid[0, 0] == 1 && checkGrid[0, 11] == 1 && checkGrid[1, 0] == 1, ref passed, ref total);
+            catActive[0] = wasActive;
             Console.SetIn(new StringReader("\n"));
             CheckTest("Enter залишає старе поле", EditText("Тест", "Стара адреса") == "Стара адреса", ref passed, ref total);
             Console.SetIn(new StringReader("1\nтак\n"));
