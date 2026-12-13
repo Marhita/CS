@@ -762,6 +762,12 @@ class Program
         return false;
     }
 
+    // Не замінюємо пошкоджені байти символом заміни: файл має бути UTF-8.
+    static StreamReader OpenDataReader(string path)
+    {
+        return new StreamReader(path, new UTF8Encoding(true, true), false);
+    }
+
     static int ReadNextId(StreamReader reader)
     {
         if (!ParseFileInt(reader.ReadLine() ?? "", out int value) || value < 1)
@@ -794,7 +800,7 @@ class Program
             string[] cn = new string[CatCapacity];
             bool[] ca = new bool[CatCapacity];
             int cc = 0, nc;
-            using (StreamReader reader = new StreamReader(cp, Encoding.UTF8))
+            using (StreamReader reader = OpenDataReader(cp))
             {
                 nc = ReadNextId(reader);
                 string? line;
@@ -819,7 +825,7 @@ class Program
             bool[] ua = new bool[UserCapacity];
             int uc = 0, nu;
             bool hasAdmin = false;
-            using (StreamReader reader = new StreamReader(up, Encoding.UTF8))
+            using (StreamReader reader = OpenDataReader(up))
             {
                 nu = ReadNextId(reader);
                 string? line;
@@ -848,7 +854,7 @@ class Program
             DateTime[] rt = new DateTime[ids.Length];
             double[] rdist = new double[ids.Length], rrate = new double[ids.Length];
             int rc = 0, nr, excess = 0;
-            using (StreamReader reader = new StreamReader(rp, Encoding.UTF8))
+            using (StreamReader reader = OpenDataReader(rp))
             {
                 nr = ReadNextId(reader);
                 string? line;
@@ -890,6 +896,9 @@ class Program
             return true;
         }
         catch (UnauthorizedAccessException ex) { Console.WriteLine("Немає доступу: " + ex.Message); }
+        catch (FileNotFoundException ex) { Console.WriteLine("Відсутній файл даних: " + ex.Message); }
+        catch (DirectoryNotFoundException ex) { Console.WriteLine("Відсутня папка даних: " + ex.Message); }
+        catch (DecoderFallbackException ex) { Console.WriteLine("Пошкоджене кодування UTF-8: " + ex.Message); }
         catch (InvalidDataException ex) { Console.WriteLine("Помилка даних: " + ex.Message); }
         catch (IOException ex) { Console.WriteLine("Помилка читання: " + ex.Message); }
         catch (FormatException ex) { Console.WriteLine("Помилка формату: " + ex.Message); }
@@ -2188,6 +2197,30 @@ class Program
             bool loaded = LoadData(smallIds, smallDrivers, smallDates, smallPickups, smallDestinations,
                 smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext);
             CheckTest("Завантаження 6 записів у масив на 3", loaded && smallCount == 3 && smallNext == next && smallIds[0] == 2, ref passed, ref total);
+            // Пошкоджений комплект файлів не повинен замінювати дані в пам'яті.
+            string ridesPath = Path.Combine(DataFolder, "rides.txt");
+            string usersPath = Path.Combine(DataFolder, "users.txt");
+            byte[] savedRides = File.ReadAllBytes(ridesPath);
+            int oldSmallCount = smallCount, oldSmallNext = smallNext, oldFirst = smallIds[0];
+            using (FileStream stream = new FileStream(ridesPath, FileMode.Append))
+                stream.WriteByte(0xFF);
+            CheckTest("Пошкоджений UTF-8 не змінює сховище",
+                !LoadData(smallIds, smallDrivers, smallDates, smallPickups, smallDestinations,
+                    smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext) &&
+                smallCount == oldSmallCount && smallNext == oldSmallNext && smallIds[0] == oldFirst, ref passed, ref total);
+            File.WriteAllBytes(ridesPath, savedRides);
+            File.Move(usersPath, usersPath + ".bak");
+            CheckTest("Відсутній файл користувачів не змінює сховище",
+                !LoadData(smallIds, smallDrivers, smallDates, smallPickups, smallDestinations,
+                    smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext) &&
+                smallCount == oldSmallCount && smallNext == oldSmallNext && smallIds[0] == oldFirst, ref passed, ref total);
+            File.Move(usersPath + ".bak", usersPath);
+            File.WriteAllText(ridesPath, "0\n", Encoding.UTF8);
+            CheckTest("Некоректний заголовок не змінює сховище",
+                !LoadData(smallIds, smallDrivers, smallDates, smallPickups, smallDestinations,
+                    smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext) &&
+                smallCount == oldSmallCount && smallNext == oldSmallNext && smallIds[0] == oldFirst, ref passed, ref total);
+            File.WriteAllBytes(ridesPath, savedRides);
             File.WriteAllText("empty.csv", CsvHeader + "\n");
             ImportCsv("empty.csv", true, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count, ref next);
             CheckTest("Заміна порожнім CSV", count == 0 && next == 9, ref passed, ref total);
