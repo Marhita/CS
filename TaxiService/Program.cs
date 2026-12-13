@@ -1764,12 +1764,29 @@ class Program
 
     static bool AddPaymentValue(string name)
     {
+        return AddPaymentValue(name, out _);
+    }
+
+    static bool AddPaymentValue(string name, out string error)
+    {
         name = Normalize(name);
-        if (!IsValidText(name, false) || catCount >= CatCapacity)
-            return false;
-        for (int i = 0; i < catCount; i++)
-            if (string.Equals(catNames[i], name, StringComparison.OrdinalIgnoreCase))
-                return false;
+        error = "";
+        if (!IsValidText(name, false))
+            error = "Некоректна назва способу оплати.";
+        else if (catCount >= CatCapacity)
+            error = "Довідник заповнений.";
+        else if (nextCatId <= 0 || nextCatId == int.MaxValue)
+            error = "Вичерпано коди способів оплати.";
+        else
+        {
+            for (int i = 0; i < catCount; i++)
+                if (string.Equals(catNames[i], name, StringComparison.OrdinalIgnoreCase))
+                {
+                    error = "Така назва вже існує.";
+                    break;
+                }
+        }
+        if (error.Length != 0) return false;
         catIds[catCount] = nextCatId++;
         catNames[catCount] = name;
         catActive[catCount] = true;
@@ -1830,10 +1847,10 @@ class Program
             {
                 if (catCount >= CatCapacity)
                     Console.WriteLine("Довідник заповнений.");
-                else if (AddPaymentValue(ReadText("Назва способу оплати: ")))
+                else if (AddPaymentValue(ReadText("Назва способу оплати: "), out string error))
                     Console.WriteLine("Спосіб оплати додано.");
                 else
-                    Console.WriteLine("Така назва вже існує або некоректна.");
+                    Console.WriteLine(error);
             }
             else
             {
@@ -1993,6 +2010,12 @@ class Program
             CheckTest("Пошук без регістру", TextMatches("Коваль Іван", "кОвАлЬ", false) && TextMatches("Коваль Іван", "ков", true) && !TextMatches("Коваль Іван", "іван", true), ref passed, ref total);
             CheckTest("Ширина таблиці", Fit("123456789", 6) == "123..." && Fit("А", 3).Length == 3, ref passed, ref total);
             CheckTest("Дубль у довіднику", !AddPaymentValue("  готівка  "), ref passed, ref total);
+            int savedCatId = nextCatId, savedCatCount = catCount;
+            nextCatId = int.MaxValue;
+            bool rejected = !AddPaymentValue("Переказ", out string catError);
+            CheckTest("Вичерпання кодів довідника", rejected && catError == "Вичерпано коди способів оплати." && catCount == savedCatCount && nextCatId == int.MaxValue, ref passed, ref total);
+            nextCatId = savedCatId;
+            CheckTest("Порожня назва довідника", !AddPaymentValue("   ", out string nameError) && nameError == "Некоректна назва способу оплати." && catCount == savedCatCount && nextCatId == savedCatId, ref passed, ref total);
             CheckTest("Межі відстані", ParseFileDouble("0.1", 0.1, 1000, out _) && ParseFileDouble("1000", 0.1, 1000, out _) && !ParseFileDouble("-0.9", 0.1, 1000, out _) && !ParseFileDouble("1001", 0.1, 1000, out _), ref passed, ref total);
             CheckTest("Некоректне число", !ParseFileDouble("NaN", 0.1, 1000, out _) && !ParseFileDouble("abc", 0.1, 1000, out _), ref passed, ref total);
             int[] ids = new int[6], payments = new int[6];
