@@ -89,6 +89,133 @@ class Program
     }
 
 
+    // Лінійний пошук індексу запису за його номером
+    static int FindRideIndex(int[] ids, int rideCount, int id)
+    {
+        for (int i = 0; i < rideCount; i++)
+        {
+            if (ids[i] == id)
+                return i;
+        }
+
+        return -1;
+    }
+
+    // Порожнє введення залишає попередній текст
+    static string EditText(string prompt, string current)
+    {
+        while (true)
+        {
+            Console.Write($"{prompt} [{current}]: ");
+            string input = (Console.ReadLine() ?? "").Trim();
+
+            if (input.Length == 0)
+                return current;
+
+            if (input.Length >= 2)
+                return input;
+
+            Console.WriteLine("Введіть мінімум два символи.");
+        }
+    }
+
+    static DateTime EditDate(string prompt, DateTime current)
+    {
+        while (true)
+        {
+            Console.Write($"{prompt} [{current:dd.MM.yyyy HH:mm}]: ");
+            string input = (Console.ReadLine() ?? "").Trim();
+
+            if (input.Length == 0)
+                return current;
+
+            if (DateTime.TryParseExact(input, "dd.MM.yyyy HH:mm",
+                CultureInfo.InvariantCulture, DateTimeStyles.None,
+                out DateTime value) && value <= DateTime.Now)
+                return value;
+
+            Console.WriteLine("Некоректна дата або час. Формат: дд.мм.рррр гг:хх.");
+        }
+    }
+
+    static double EditDouble(string prompt, double current,
+        double min, double max)
+    {
+        while (true)
+        {
+            Console.Write($"{prompt} [{current}]: ");
+            string input = (Console.ReadLine() ?? "").Trim();
+
+            if (input.Length == 0)
+                return current;
+
+            input = input.Replace(',', '.');
+
+            if (double.TryParse(input, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out double value)
+                && value >= min && value <= max)
+                return value;
+
+            Console.WriteLine($"Введіть число від {min} до {max}.");
+        }
+    }
+
+    static int EditInt(string prompt, int current, int min, int max)
+    {
+        while (true)
+        {
+            Console.Write($"{prompt} [{current}]: ");
+            string input = (Console.ReadLine() ?? "").Trim();
+
+            if (input.Length == 0)
+                return current;
+
+            if (int.TryParse(input, out int value)
+                && value >= min && value <= max)
+                return value;
+
+            Console.WriteLine($"Введіть ціле число від {min} до {max}.");
+        }
+    }
+
+    // Редагування всіх полів, крім незмінного номера
+    static void EditRide(int[] ids, string[] drivers,
+        DateTime[] dates, string[] pickupAddresses,
+        string[] destinationAddresses, double[] distances,
+        double[] rates, int[] paymentIds, int rideCount)
+    {
+        if (rideCount == 0)
+        {
+            Console.WriteLine("Поїздок поки немає.");
+            return;
+        }
+
+        int id = ReadInt("Номер поїздки: ", 1, int.MaxValue);
+        int index = FindRideIndex(ids, rideCount, id);
+
+        if (index == -1)
+        {
+            Console.WriteLine("Поїздку не знайдено.");
+            return;
+        }
+
+        Console.WriteLine($"Редагування поїздки №{id}.");
+        Console.WriteLine("Натисніть Enter, щоб залишити поле без змін.");
+
+        drivers[index] = EditText("Водій", drivers[index]);
+        dates[index] = EditDate("Дата й час", dates[index]);
+        pickupAddresses[index] = EditText("Адреса подачі", pickupAddresses[index]);
+        destinationAddresses[index] = EditText("Адреса призначення", destinationAddresses[index]);
+        distances[index] = EditDouble("Відстань, км", distances[index], 0.1, 1000);
+        rates[index] = EditDouble("Тариф за км, грн", rates[index], 1, 1000);
+        paymentIds[index] = EditInt(
+            "Оплата (1 — готівка, 2 — картка, 3 — онлайн)",
+            paymentIds[index], 1, 3);
+
+        Console.WriteLine($"Поїздку №{id} змінено.");
+        Console.WriteLine($"Вартість: {CalculateRideCost(distances[index], rates[index]):F2} грн");
+    }
+
     static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -133,6 +260,11 @@ class Program
                           paymentIds, rideCount);
                     break;
                 case "4":
+                    EditRide(ids, drivers, dates, pickupAddresses,
+                        destinationAddresses, distances, rates,
+                        paymentIds, rideCount);
+                    break;
+
                 case "5":
                 case "6":
                 case "7":
@@ -189,7 +321,7 @@ class Program
         Console.WriteLine("1 — Показати всі поїздки");
         Console.WriteLine("2 — Додати поїздку");
         Console.WriteLine("3 — Знайти поїздку");
-        Console.WriteLine("4 — Змінити поїздку (поки не зроблено)");
+        Console.WriteLine("4 — Змінити поїздку");
         Console.WriteLine("5 — Видалити поїздку (поки не зроблено)");
         Console.WriteLine("6 — Зведена таблиця (поки не зроблено)");
         Console.WriteLine("7 — Зберегти у файл (поки не зроблено)");
