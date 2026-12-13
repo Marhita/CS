@@ -58,7 +58,11 @@ class Program
         if (width <= 0) return "";
         if (value.Length <= width) return value.PadRight(width);
         if (width <= 3) return new string('.', width);
-        return value.Substring(0, width - 3) + "...";
+        int length = width - 3;
+        // Не розриваємо сурогатну пару на межі обрізання.
+        if (length > 0 && char.IsHighSurrogate(value[length - 1]) && char.IsLowSurrogate(value[length]))
+            length--;
+        return value.Substring(0, length).PadRight(width - 3) + "...";
     }
 
     static bool IsValidText(string value, bool driverName)
@@ -66,6 +70,9 @@ class Program
         if (!IsWellFormedText(value)) return false;
         value = value.Normalize(NormalizationForm.FormC);
         if (value.Length < 2) return false;
+        // Забороняємо невидимі форматувальні символи також у ручному введенні.
+        foreach (Rune rune in value.EnumerateRunes())
+            if (Rune.GetUnicodeCategory(rune) == UnicodeCategory.Format) return false;
         int letters = 0;
         foreach (char c in value)
         {
@@ -2335,6 +2342,10 @@ class Program
                 smallDrivers[0] == "" && smallDates[0] == default && smallPickups[0] == "" &&
                 smallDestinations[0] == "" && smallDistances[0] == 0 && smallRates[0] == 0 &&
                 smallPayments[0] == 0 && dirty, ref passed, ref total);
+            CheckTest("Обрізання не розриває сурогатну пару", Fit("AB😀CDEF", 6) == "AB ..." && IsWellFormedText(Fit("AB😀CDEF", 6)), ref passed, ref total);
+            CheckTest("Повний символ зберігається на межі стовпця", Fit("A😀BCDEF", 6) == "A😀..." && Fit("A😀BCDEF", 6).Length == 6, ref passed, ref total);
+            CheckTest("Ручне введення відхиляє невидимі символи", !IsValidText("вул.\u200BМиру", false) &&
+                !IsValidText("вул.\U000E0001Миру", false) && IsValidText("вул. Миру", false), ref passed, ref total);
             Console.WriteLine($"\nУспішно: {passed}/{total}");
             return passed == total ? 0 : 1;
         }
