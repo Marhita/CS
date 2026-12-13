@@ -1049,13 +1049,21 @@ class Program
         int available = replace ? capacity : capacity - rideCount;
         try
         {
-            using (StreamReader reader = new StreamReader(path, Encoding.UTF8))
+            using (StreamReader reader = new StreamReader(path, new UTF8Encoding(true, true), false))
             {
                 string? line;
                 while ((line = reader.ReadLine()) != null)
                 {
                     row++;
-                    if (row == 1 && line == CsvHeader) continue;
+                    if (row == 1)
+                    {
+                        if (!string.Equals(line, CsvHeader, StringComparison.Ordinal))
+                        {
+                            Console.WriteLine("Некоректний заголовок CSV. Дані не змінено.");
+                            return;
+                        }
+                        continue;
+                    }
                     read++;
                     string reason = "";
                     int sourceId = 0, payment = 0;
@@ -1096,6 +1104,7 @@ class Program
         catch (UnauthorizedAccessException) { Console.WriteLine("Немає прав на читання файлу."); return; }
         catch (IOException ex) when (FileIsBusy(ex)) { Console.WriteLine("Файл зайнятий іншою програмою."); return; }
         catch (IOException ex) { Console.WriteLine("Помилка читання CSV: " + ex.Message); return; }
+        catch (DecoderFallbackException) { Console.WriteLine("Некоректне кодування UTF-8 у CSV. Дані не змінено."); return; }
         catch (ArgumentException) { Console.WriteLine("Некоректний шлях до файлу."); return; }
         catch (NotSupportedException) { Console.WriteLine("Формат шляху не підтримується."); return; }
         Console.WriteLine($"Прочитано: {read}; прийнято: {accepted}; відкинуто: {rejected}; не вмістилося: {overflow}.");
@@ -2268,6 +2277,22 @@ class Program
             CheckTest("Вичерпання номерів", count == 0 && exhausted == int.MaxValue, ref passed, ref total);
             ImportCsv("missing.csv", false, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count, ref next);
             CheckTest("Відсутній CSV не змінює дані", count == 0 && next == 9, ref passed, ref total);
+            // Некоректний заголовок або кодування не повинні змінити навіть заповнене сховище.
+            string validCsvRow = "1;Коваль Іван;" + start.ToString(FileDateFormat, FileCulture) + ";Подача;Призначення;5;15;1";
+            int beforeCsvCount = smallCount, beforeCsvNext = smallNext, beforeCsvId = smallIds[0];
+            File.WriteAllText("wrong-header.csv", "Невідомий заголовок\n" + validCsvRow + "\n");
+            ImportCsv("wrong-header.csv", true, smallIds, smallDrivers, smallDates, smallPickups,
+                smallDestinations, smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext);
+            CheckTest("CSV: некоректний заголовок не змінює дані", smallCount == beforeCsvCount && smallNext == beforeCsvNext && smallIds[0] == beforeCsvId, ref passed, ref total);
+            File.WriteAllText("no-header.csv", validCsvRow + "\n");
+            ImportCsv("no-header.csv", true, smallIds, smallDrivers, smallDates, smallPickups,
+                smallDestinations, smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext);
+            CheckTest("CSV: відсутній заголовок не змінює дані", smallCount == beforeCsvCount && smallNext == beforeCsvNext && smallIds[0] == beforeCsvId, ref passed, ref total);
+            File.WriteAllText("bad-encoding.csv", CsvHeader + "\n" + validCsvRow + "\n");
+            using (FileStream stream = new FileStream("bad-encoding.csv", FileMode.Append)) stream.WriteByte(0xFF);
+            ImportCsv("bad-encoding.csv", true, smallIds, smallDrivers, smallDates, smallPickups,
+                smallDestinations, smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext);
+            CheckTest("CSV: пошкоджений UTF-8 не змінює дані", smallCount == beforeCsvCount && smallNext == beforeCsvNext && smallIds[0] == beforeCsvId, ref passed, ref total);
             Console.WriteLine($"\nУспішно: {passed}/{total}");
             return passed == total ? 0 : 1;
         }
