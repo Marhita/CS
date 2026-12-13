@@ -94,6 +94,11 @@ int count = 0;
         destinationAddresses, distances, rates,
         paymentIds, rideCount);
     break;
+                case "12":
+    FillTestRides(ids, drivers, dates, pickupAddresses,
+        destinationAddresses, distances, rates,
+        paymentIds, ref rideCount, ref nextId);
+    break;
                 case "0": running = false; break;
                 default:
                     Console.WriteLine("Немає такого пункту.");
@@ -119,6 +124,7 @@ int count = 0;
         Console.WriteLine("9 — Показати статистику");
         Console.WriteLine("10 — Додати поїздку");
         Console.WriteLine("11 — Показати всі поїздки");
+        Console.WriteLine("12 — Додати тестові поїздки");
         Console.WriteLine("0 — Вихід");
         Console.Write("Ваш вибір: ");
     }
@@ -488,5 +494,71 @@ int count = 0;
         }
 
         Console.WriteLine($"\nУсього поїздок: {rideCount}");
+    }
+    // Заповнення сховища тестовими поїздками
+    static void FillTestRides(int[] ids, string[] drivers,
+        DateTime[] dates, string[] pickupAddresses,
+        string[] destinationAddresses, double[] distances,
+        double[] rates, int[] paymentIds,
+        ref int rideCount, ref int nextId)
+    {
+        if (ids.Length - rideCount < 6)
+        {
+            Console.WriteLine("Недостатньо вільного місця.");
+            return;
+        }
+
+        string[] testDrivers =
+        {
+            "Коваль Іван",
+            "Петренко Олег",
+            "Коваль Іван",
+            "Мельник Андрій",
+            "Петренко Олег",
+            "Мельник Андрій"
+        };
+
+        string[] testPickup =
+        {
+            "вул. Кошицька, 10",
+            "вул. Собранецька, 15",
+            "пл. Корятовича, 5",
+            "вул. Минайська, 20",
+            "вул. Швабська, 12",
+            "вул. Гагаріна, 8"
+        };
+
+        string[] testDestination =
+        {
+            "вул. Заньковецької, 4",
+            "Залізничний вокзал",
+            "вул. Капушанська, 18",
+            "Боздоський парк",
+            "пл. Театральна, 2",
+            "вул. Кошицька, 10"
+        };
+
+        double[] testDistances = { 5, 8, 3, 12, 6, 10 };
+        double[] testRates = { 15, 20, 15, 18, 20, 18 };
+        int[] testPayments = { 1, 2, 3, 1, 2, 3 };
+
+        DateTime testDate = DateTime.Today.AddDays(-1);
+
+        for (int i = 0; i < 6; i++)
+        {
+            ids[rideCount] = nextId;
+            drivers[rideCount] = testDrivers[i];
+            dates[rideCount] = testDate.AddHours(8 + i);
+            pickupAddresses[rideCount] = testPickup[i];
+            destinationAddresses[rideCount] = testDestination[i];
+            distances[rideCount] = testDistances[i];
+            rates[rideCount] = testRates[i];
+            paymentIds[rideCount] = testPayments[i];
+
+            rideCount++;
+            nextId++;
+        }
+
+        Console.WriteLine("Додано 6 тестових поїздок.");
     }
 }
