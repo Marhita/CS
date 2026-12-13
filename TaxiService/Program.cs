@@ -273,6 +273,111 @@ class Program
         Console.WriteLine($"Поїздку №{id} видалено. Залишилося записів: {rideCount}.");
     }
 
+    // Підсумки: один прохід по записах, без LINQ і колекцій.
+    static void CalculateRideSummary(int[] ids, string[] drivers,
+        DateTime[] dates, double[] distances, double[] rates, int rideCount,
+        DateTime shiftStart, DateTime shiftEnd,
+        out int count, out double totalRevenue,
+        out double minDistance, out int minId,
+        out double maxDistance, out int maxId, out double averageDistance,
+        out string[] shiftDrivers, out double[] shiftRevenue,
+        out int driverCount, out double shiftTotal)
+    {
+        count = rideCount;
+        totalRevenue = 0;
+        minDistance = count > 0 ? distances[0] : 0;
+        maxDistance = minDistance;
+        minId = count > 0 ? ids[0] : -1;
+        maxId = minId;
+        double sumDistance = 0;
+        shiftDrivers = new string[ids.Length];
+        shiftRevenue = new double[ids.Length];
+        driverCount = 0;
+        shiftTotal = 0;
+
+        for (int i = 0; i < count; i++)
+        {
+            double cost = CalculateRideCost(distances[i], rates[i]);
+            totalRevenue += cost;
+            sumDistance += distances[i];
+
+            if (distances[i] < minDistance)
+            {
+                minDistance = distances[i];
+                minId = ids[i];
+            }
+            if (distances[i] > maxDistance)
+            {
+                maxDistance = distances[i];
+                maxId = ids[i];
+            }
+
+            if (dates[i] >= shiftStart && dates[i] < shiftEnd)
+            {
+                // Шукаємо водія лише серед уже накопичених підсумків.
+                int group = 0;
+                while (group < driverCount &&
+                    !string.Equals(shiftDrivers[group], drivers[i],
+                        StringComparison.OrdinalIgnoreCase))
+                    group++;
+
+                if (group == driverCount)
+                {
+                    shiftDrivers[group] = drivers[i];
+                    driverCount++;
+                }
+
+                shiftRevenue[group] += cost;
+                shiftTotal += cost;
+            }
+        }
+
+        averageDistance = count > 0 ? sumDistance / count : 0;
+    }
+
+    static void ShowRideSummary(int[] ids, string[] drivers,
+        DateTime[] dates, double[] distances, double[] rates, int rideCount)
+    {
+        if (rideCount == 0)
+        {
+            Console.WriteLine("Поїздок поки немає. Підсумки відсутні.");
+            return;
+        }
+
+        DateTime start = ReadDate("Початок зміни (дд.мм.рррр гг:хх): ");
+        DateTime end = ReadDate("Кінець зміни (дд.мм.рррр гг:хх): ");
+        if (end <= start)
+        {
+            Console.WriteLine("Некоректний період зміни.");
+            return;
+        }
+
+        CalculateRideSummary(ids, drivers, dates, distances, rates,
+            rideCount, start, end,
+            out int count, out double totalRevenue,
+            out double minDistance, out int minId,
+            out double maxDistance, out int maxId, out double averageDistance,
+            out string[] shiftDrivers, out double[] shiftRevenue,
+            out int driverCount, out double shiftTotal);
+
+        Console.WriteLine("\n=== Підсумки всіх поїздок ===");
+        Console.WriteLine($"Кількість поїздок: {count}");
+        Console.WriteLine($"Загальний виторг: {totalRevenue:F2} грн");
+        Console.WriteLine($"Мінімальна відстань: {minDistance:F2} км (№{minId})");
+        Console.WriteLine($"Максимальна відстань: {maxDistance:F2} км (№{maxId})");
+        Console.WriteLine($"Середня відстань: {averageDistance:F2} км");
+
+        Console.WriteLine("\n=== Виторг кожного водія за вибрану зміну ===");
+        if (driverCount == 0)
+            Console.WriteLine("За цю зміну поїздок немає.");
+        else
+        {
+            for (int i = 0; i < driverCount; i++)
+                Console.WriteLine($"{shiftDrivers[i],-25} {shiftRevenue[i],12:F2} грн");
+            Console.WriteLine($"Разом за зміну: {shiftTotal:F2} грн");
+        }
+    }
+
     static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -361,6 +466,9 @@ class Program
                 case "12": ShowAbout(); break;
                 case "13": ShowFareTable(); break;
                 case "14": ShowDriversTable(); break;
+                case "15":
+                    ShowRideSummary(ids, drivers, dates, distances, rates, rideCount);
+                    break;
 
                 case "0":
                     running = false;
@@ -394,6 +502,7 @@ class Program
         Console.WriteLine("12 — Про програму");
         Console.WriteLine("13 — Таблиця вартості");
         Console.WriteLine("14 — Завантаженість водіїв");
+        Console.WriteLine("15 — Підсумки поїздок");
         Console.WriteLine("0 — Вихід");
         Console.Write("Ваш вибір: ");
     }
