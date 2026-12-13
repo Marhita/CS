@@ -8,7 +8,9 @@ class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         bool running = true;
-
+const int Capacity = 100;
+double[] costs = new double[Capacity];
+int count = 0;
         while (running)
         {
             ShowMenu();
@@ -19,6 +21,20 @@ class Program
                 case "1": ShowAbout(); break;
                 case "2": ShowFareTable(); break;
                 case "3": ShowDriversTable(); break;
+                    case "4":
+    if (count >= Capacity)
+    {
+        Console.WriteLine("Сховище заповнене.");
+        break;
+    }
+
+    double cost = ReadDouble("Вартість поїздки, грн: ", 0, 100000);
+    AddValue(costs, ref count, cost, Capacity);
+    break;
+
+case "5":
+    ShowValues(costs, count);
+    break;
                 case "0": running = false; break;
                 default:
                     Console.WriteLine("Немає такого пункту.");
@@ -36,6 +52,8 @@ class Program
         Console.WriteLine("1 — Про програму");
         Console.WriteLine("2 — Таблиця вартості поїздки");
         Console.WriteLine("3 — Таблиця завантаженості водіїв");
+        Console.WriteLine("4 — Додати вартість поїздки");
+        Console.WriteLine("5 — Показати всі значення");
         Console.WriteLine("0 — Вихід");
         Console.Write("Ваш вибір: ");
     }
@@ -174,4 +192,37 @@ class Program
             Console.WriteLine($"Введіть число від {min} до {max}.");
         }
     }
-}
+    static void AddValue(double[] values, ref int count,
+        double newValue, int capacity)
+    {
+        if (count >= capacity)
+        {
+            Console.WriteLine("Сховище заповнене.");
+            return;
+        }
+
+        values[count] = newValue;
+        count++;
+
+        Console.WriteLine("Значення успішно додано.");
+        Console.WriteLine($"Кількість записів: {count}");
+    }
+
+    static void ShowValues(double[] values, int count)
+    {
+        if (count == 0)
+        {
+            Console.WriteLine("Записів поки немає.");
+            return;
+        }
+
+        Console.WriteLine($"{"Номер",8} {"Вартість, грн",18}");
+        Console.WriteLine(new string('-', 27));
+
+        for (int i = 0; i < count; i++)
+        {
+            Console.WriteLine($"{i + 1,8} {values[i],18:F2}");
+        }
+
+        Console.WriteLine($"Усього записів: {count}");
+    }
