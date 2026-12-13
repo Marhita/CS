@@ -81,6 +81,13 @@ int count = 0;
 
 
                     
+                
+            case "10":
+    AddRide(ids, drivers, dates, pickupAddresses,
+        destinationAddresses, distances, rates,
+        paymentIds, ref rideCount, ref nextId);
+                    break;
+                    
                 case "0": running = false; break;
                 default:
                     Console.WriteLine("Немає такого пункту.");
@@ -104,6 +111,7 @@ int count = 0;
         Console.WriteLine("7 — Дослід із параметрами");
         Console.WriteLine("8 — Видалити значення");
         Console.WriteLine("9 — Показати статистику");
+        Console.WriteLine("10 — Додати поїздку");
         Console.WriteLine("0 — Вихід");
         Console.Write("Ваш вибір: ");
     }
@@ -395,5 +403,47 @@ int count = 0;
             Console.WriteLine("Некоректна дата або час.");
             Console.WriteLine("Формат: дд.мм.рррр гг:хх");
         }
+    }
+    // Додавання нової поїздки
+    static void AddRide(int[] ids, string[] drivers,
+        DateTime[] dates, string[] pickupAddresses,
+        string[] destinationAddresses, double[] distances,
+        double[] rates, int[] paymentIds,
+        ref int rideCount, ref int nextId)
+    {
+        if (rideCount >= ids.Length)
+        {
+            Console.WriteLine("Сховище заповнене.");
+            return;
+        }
+
+        string driver = ReadText("Водій: ");
+
+        DateTime date = ReadDate("Дата й час (дд.мм.рррр гг:хх): ");
+
+        string pickup = ReadText("Адреса подачі: ");
+        string destination = ReadText("Адреса призначення: ");
+
+        double distance = ReadDouble("Відстань, км: ", 0.1, 1000);
+        double rate = ReadDouble("Тариф за км, грн: ", 1, 1000);
+
+        int payment = ReadInt(
+            "Спосіб оплати (1 — готівка, 2 — картка, 3 — онлайн): ",
+            1, 3);
+
+        ids[rideCount] = nextId;
+        drivers[rideCount] = driver;
+        dates[rideCount] = date;
+        pickupAddresses[rideCount] = pickup;
+        destinationAddresses[rideCount] = destination;
+        distances[rideCount] = distance;
+        rates[rideCount] = rate;
+        paymentIds[rideCount] = payment;
+
+        rideCount++;
+        nextId++;
+
+        Console.WriteLine($"Поїздку №{nextId - 1} додано.");
+        Console.WriteLine($"Вартість: {CalculateRideCost(distance, rate):F2} грн");
     }
 }
