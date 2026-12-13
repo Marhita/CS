@@ -726,40 +726,59 @@ class Program
         string[] pickups, string[] destinations, double[] distances, double[] rates,
         int[] paymentIds, int rideCount, int nextId)
     {
+        string cp = Path.Combine(DataFolder, "payments.txt");
+        string up = Path.Combine(DataFolder, "users.txt");
+        string rp = Path.Combine(DataFolder, "rides.txt");
+        string suffix = "." + Guid.NewGuid().ToString("N") + ".tmp";
+        string ct = cp + suffix, ut = up + suffix, rt = rp + suffix;
         try
         {
             Directory.CreateDirectory(DataFolder);
-            string cp = Path.Combine(DataFolder, "payments.txt");
-            string up = Path.Combine(DataFolder, "users.txt");
-            string rp = Path.Combine(DataFolder, "rides.txt");
-            using (StreamWriter writer = new StreamWriter(cp + ".tmp", false, Encoding.UTF8))
+            // Перевіряємо всі цільові шляхи до заміни будь-якого файлу.
+            if (Directory.Exists(cp) || Directory.Exists(up) || Directory.Exists(rp))
+                throw new IOException("Замість файлу даних існує папка.");
+            using (StreamWriter writer = new StreamWriter(ct, false, Encoding.UTF8))
             {
                 writer.WriteLine(nextCatId.ToString(FileCulture));
                 for (int i = 0; i < catCount; i++)
                     writer.WriteLine($"{catIds[i]}\t{EncodeField(catNames[i])}\t{catActive[i]}");
             }
-            using (StreamWriter writer = new StreamWriter(up + ".tmp", false, Encoding.UTF8))
+            using (StreamWriter writer = new StreamWriter(ut, false, Encoding.UTF8))
             {
                 writer.WriteLine(nextUserId.ToString(FileCulture));
                 for (int i = 0; i < userCount; i++)
                     writer.WriteLine($"{userIds[i]}\t{EncodeField(logins[i])}\t{hashes[i]}\t{EncodeField(fullNames[i])}\t{EncodeField(roles[i])}\t{userActive[i]}");
             }
-            using (StreamWriter writer = new StreamWriter(rp + ".tmp", false, Encoding.UTF8))
+            using (StreamWriter writer = new StreamWriter(rt, false, Encoding.UTF8))
             {
                 writer.WriteLine(nextId.ToString(FileCulture));
                 for (int i = 0; i < rideCount; i++)
                     writer.WriteLine($"{ids[i]}\t{EncodeField(drivers[i])}\t{dates[i].ToString(FileDateFormat, FileCulture)}\t{EncodeField(pickups[i])}\t{EncodeField(destinations[i])}\t{FileNumber(distances[i])}\t{FileNumber(rates[i])}\t{paymentIds[i]}");
             }
-            File.Move(cp + ".tmp", cp, true);
-            File.Move(up + ".tmp", up, true);
-            File.Move(rp + ".tmp", rp, true);
+            File.Move(ct, cp, true);
+            File.Move(ut, up, true);
+            File.Move(rt, rp, true);
             dirty = false;
             Console.WriteLine($"Збережено: {rideCount} поїздок, {catCount} способів оплати, {userCount} користувачів.");
             return true;
         }
         catch (UnauthorizedAccessException ex) { Console.WriteLine("Немає доступу: " + ex.Message); }
         catch (IOException ex) { Console.WriteLine("Помилка запису: " + ex.Message); }
+        finally
+        {
+            RemoveTempDataFile(ct);
+            RemoveTempDataFile(ut);
+            RemoveTempDataFile(rt);
+        }
         return false;
+    }
+
+    // Очищення тимчасових файлів не повинне приховувати початкову помилку.
+    static void RemoveTempDataFile(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (UnauthorizedAccessException ex) { Console.WriteLine("Не вдалося прибрати тимчасовий файл: " + ex.Message); }
+        catch (IOException ex) { Console.WriteLine("Не вдалося прибрати тимчасовий файл: " + ex.Message); }
     }
 
     // Не замінюємо пошкоджені байти символом заміни: файл має бути UTF-8.
@@ -2221,6 +2240,25 @@ class Program
                     smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext) &&
                 smallCount == oldSmallCount && smallNext == oldSmallNext && smallIds[0] == oldFirst, ref passed, ref total);
             File.WriteAllBytes(ridesPath, savedRides);
+            CheckTest("Після збереження немає тимчасових файлів",
+                Directory.GetFiles(DataFolder, "*.tmp").Length == 0, ref passed, ref total);
+            string paymentsPath = Path.Combine(DataFolder, "payments.txt");
+            string oldPaymentsText = File.ReadAllText(paymentsPath);
+            File.Move(ridesPath, ridesPath + ".bak");
+            Directory.CreateDirectory(ridesPath);
+            dirty = true;
+            CheckTest("Конфлікт шляху не перезаписує довідник і не скидає dirty",
+                !SaveData(ids, drivers, dates, pickups, destinations, distances, rates, payments, count, next) &&
+                dirty && File.ReadAllText(paymentsPath) == oldPaymentsText &&
+                Directory.GetFiles(DataFolder, "*.tmp").Length == 0, ref passed, ref total);
+            Directory.Delete(ridesPath);
+            File.Move(ridesPath + ".bak", ridesPath);
+            string temporaryFile = Path.Combine(DataFolder, "cleanup-test.tmp");
+            File.WriteAllText(temporaryFile, "test");
+            RemoveTempDataFile(temporaryFile);
+            RemoveTempDataFile(temporaryFile);
+            CheckTest("Очищення тимчасового файлу повторно без помилки",
+                !File.Exists(temporaryFile), ref passed, ref total);
             File.WriteAllText("empty.csv", CsvHeader + "\n");
             ImportCsv("empty.csv", true, ids, drivers, dates, pickups, destinations, distances, rates, payments, ref count, ref next);
             CheckTest("Заміна порожнім CSV", count == 0 && next == 9, ref passed, ref total);
