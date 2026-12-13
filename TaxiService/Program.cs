@@ -613,9 +613,14 @@ class Program
             Console.WriteLine("За цю зміну поїздок немає.");
         else
             Console.WriteLine($"{"Загальний виторг",-25} {grandTotal,15:F2}");
-    }
-}
+    }            rideCount++;
+            nextId++;
+        }
 
         Console.WriteLine("Додано 6 тестових поїздок.");
+    }
+
+    // Підрахунок виторгу одного водія за зміну
+
     }
 }
