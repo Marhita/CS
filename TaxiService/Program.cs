@@ -4,14 +4,13 @@ using System.Globalization;
 
 class Program
 {
-    static void Main()
+        static void Main()
     {
         Console.OutputEncoding = Encoding.UTF8;
         bool running = true;
-const int Capacity = 100;
-double[] costs = new double[Capacity];
-int count = 0;
-                // Сховище поїздок
+
+        const int Capacity = 100;
+
         int[] ids = new int[Capacity];
         string[] drivers = new string[Capacity];
         DateTime[] dates = new DateTime[Capacity];
@@ -23,6 +22,7 @@ int count = 0;
 
         int rideCount = 0;
         int nextId = 1;
+
         while (running)
         {
             ShowMenu();
@@ -30,76 +30,59 @@ int count = 0;
 
             switch (choice)
             {
-                case "1": ShowAbout(); break;
-                case "2": ShowFareTable(); break;
-                case "3": ShowDriversTable(); break;
-                    case "4":
-    if (count >= Capacity)
-    {
-        Console.WriteLine("Сховище заповнене.");
-        break;
-    }
-
-    double cost = ReadDouble("Вартість поїздки, грн: ", 0, 100000);
-    AddValue(costs, ref count, cost, Capacity);
-    break;
-
-    case "5":
-    ShowValues(costs, count);
-    break;
-                    case "6":
-    FindMax(costs, count, out double max, out int number);
-
-    if (number == -1)
-        Console.WriteLine("Записів поки немає.");
-    else
-        Console.WriteLine($"Поїздка №{number}: {max:F2} грн");
-
-    break;
-
-    case "7":
-    ShowParameterExperiment();
-    break;
-                    case "8":
-    if (count == 0)
-    {
-        Console.WriteLine("Сховище порожнє.");
-        break;
-    }
-
-    int removeNumber = ReadInt("Номер для видалення: ", 1, int.MaxValue);
-    RemoveAt(costs, ref count, removeNumber - 1);
-    break;
-
-    case "9":
-    Statistics(costs, count, out double sum, out double average);
-
-    Console.WriteLine($"Кількість поїздок: {count}");
-    Console.WriteLine($"Загальна вартість: {sum:F2} грн");
-    Console.WriteLine($"Середня вартість: {average:F2} грн");
-    break;
-
-
-                    
-                
-            case "10":
-    AddRide(ids, drivers, dates, pickupAddresses,
-        destinationAddresses, distances, rates,
-        paymentIds, ref rideCount, ref nextId);
+                case "1":
+                    ShowRides(ids, drivers, dates, pickupAddresses,
+                        destinationAddresses, distances, rates,
+                        paymentIds, rideCount);
                     break;
-                    
-               
-            case "11":
-    ShowRides(ids, drivers, dates, pickupAddresses,
-        destinationAddresses, distances, rates,
-        paymentIds, rideCount);
-    break;
-                case "12":
-    FillTestRides(ids, drivers, dates, pickupAddresses,
-        destinationAddresses, distances, rates,
-        paymentIds, ref rideCount, ref nextId);
-    break;
-                case "0": running = false; break;
+
+                case "2":
+                    AddRide(ids, drivers, dates, pickupAddresses,
+                        destinationAddresses, distances, rates,
+                        paymentIds, ref rideCount, ref nextId);
+                    break;
+
+                case "3":
+                case "4":
+                case "5":
+                case "6":
+                case "7":
+                case "8":
+                case "9":
+                    Console.WriteLine("Поки не зроблено.");
+                    break;
+
+                case "10":
+                    FillTestRides(ids, drivers, dates, pickupAddresses,
+                        destinationAddresses, distances, rates,
+                        paymentIds, ref rideCount, ref nextId);
+                    break;
+
+                case "11":
+                    DateTime shiftStart = ReadDate(
+                        "Початок зміни (дд.мм.рррр гг:хх): ");
+
+                    DateTime shiftEnd = ReadDate(
+                        "Кінець зміни (дд.мм.рррр гг:хх): ");
+
+                    if (shiftEnd <= shiftStart)
+                    {
+                        Console.WriteLine("Некоректний період зміни.");
+                        break;
+                    }
+
+                    ShowRevenue(drivers, dates, distances,
+                        rates, rideCount, shiftStart, shiftEnd);
+                    break;
+
+                case "12": ShowAbout(); break;
+                case "13": ShowFareTable(); break;
+                case "14": ShowDriversTable(); break;
+
+                case "0":
+                    running = false;
+                    break;
+
                 default:
                     Console.WriteLine("Немає такого пункту.");
                     break;
@@ -110,21 +93,24 @@ int count = 0;
         }
     }
 
-    static void ShowMenu()
+
+      static void ShowMenu()
     {
         Console.WriteLine("=== Служба таксі ===");
-        Console.WriteLine("1 — Про програму");
-        Console.WriteLine("2 — Таблиця вартості поїздки");
-        Console.WriteLine("3 — Таблиця завантаженості водіїв");
-        Console.WriteLine("4 — Додати вартість поїздки");
-        Console.WriteLine("5 — Показати всі значення");
-        Console.WriteLine("6 — Найдорожча поїздка");
-        Console.WriteLine("7 — Дослід із параметрами");
-        Console.WriteLine("8 — Видалити значення");
-        Console.WriteLine("9 — Показати статистику");
-        Console.WriteLine("10 — Додати поїздку");
-        Console.WriteLine("11 — Показати всі поїздки");
-        Console.WriteLine("12 — Додати тестові поїздки");
+        Console.WriteLine("1 — Показати всі поїздки");
+        Console.WriteLine("2 — Додати поїздку");
+        Console.WriteLine("3 — Знайти поїздку (поки не зроблено)");
+        Console.WriteLine("4 — Змінити поїздку (поки не зроблено)");
+        Console.WriteLine("5 — Видалити поїздку (поки не зроблено)");
+        Console.WriteLine("6 — Зведена таблиця (поки не зроблено)");
+        Console.WriteLine("7 — Зберегти у файл (поки не зроблено)");
+        Console.WriteLine("8 — Завантажити з файлу (поки не зроблено)");
+        Console.WriteLine("9 — Експорт CSV (поки не зроблено)");
+        Console.WriteLine("10 — Додати тестові поїздки");
+        Console.WriteLine("11 — Виторг водіїв за зміну");
+        Console.WriteLine("12 — Про програму");
+        Console.WriteLine("13 — Таблиця вартості");
+        Console.WriteLine("14 — Завантаженість водіїв");
         Console.WriteLine("0 — Вихід");
         Console.Write("Ваш вибір: ");
     }
@@ -557,7 +543,78 @@ int count = 0;
 
             rideCount++;
             nextId++;
+            // Підрахунок виторгу одного водія за зміну
+    static double CalculateDriverRevenue(
+        string[] drivers, DateTime[] dates,
+        double[] distances, double[] rates,
+        int rideCount, string driver,
+        DateTime shiftStart, DateTime shiftEnd)
+    {
+        double total = 0;
+
+        for (int i = 0; i < rideCount; i++)
+        {
+            if (drivers[i] == driver
+                && dates[i] >= shiftStart
+                && dates[i] < shiftEnd)
+            {
+                total += CalculateRideCost(distances[i], rates[i]);
+            }
         }
+
+        return total;
+    }
+
+    // Виведення виторгу всіх водіїв за зміну
+    static void ShowRevenue(string[] drivers,
+        DateTime[] dates, double[] distances,
+        double[] rates, int rideCount,
+        DateTime shiftStart, DateTime shiftEnd)
+    {
+        Console.WriteLine("\n=== Виторг водіїв за зміну ===");
+        Console.WriteLine($"{"Водій",-25} {"Виторг, грн",15}");
+        Console.WriteLine(new string('-', 41));
+
+        double grandTotal = 0;
+        int found = 0;
+
+        for (int i = 0; i < rideCount; i++)
+        {
+            if (dates[i] < shiftStart || dates[i] >= shiftEnd)
+                continue;
+
+            bool alreadyShown = false;
+
+            for (int j = 0; j < i; j++)
+            {
+                if (drivers[j] == drivers[i]
+                    && dates[j] >= shiftStart
+                    && dates[j] < shiftEnd)
+                {
+                    alreadyShown = true;
+                    break;
+                }
+            }
+
+            if (!alreadyShown)
+            {
+                double revenue = CalculateDriverRevenue(
+                    drivers, dates, distances, rates,
+                    rideCount, drivers[i], shiftStart, shiftEnd);
+
+                Console.WriteLine($"{drivers[i],-25} {revenue,15:F2}");
+
+                grandTotal += revenue;
+                found++;
+            }
+        }
+
+        if (found == 0)
+            Console.WriteLine("За цю зміну поїздок немає.");
+        else
+            Console.WriteLine($"{"Загальний виторг",-25} {grandTotal,15:F2}");
+    }
+}
 
         Console.WriteLine("Додано 6 тестових поїздок.");
     }
