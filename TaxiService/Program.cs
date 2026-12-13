@@ -77,17 +77,25 @@ class Program
         return !driverName || letters >= 2;
     }
 
+    // Різні форми апострофа еквівалентні під час пошуку, але не змінюють запис.
+    static string SearchKey(string value)
+    {
+        return Normalize(value).Replace('’', '\'').Replace('ʼ', '\'').Replace('‘', '\'');
+    }
+
     static bool TextMatches(string value, string query, bool prefix)
     {
-        value = Normalize(value);
-        query = Normalize(query);
+        if (!IsWellFormedText(value) || !IsWellFormedText(query)) return false;
+        value = SearchKey(value);
+        query = SearchKey(query);
+        if (query.Length == 0) return false;
         return prefix ? value.StartsWith(query, StringComparison.OrdinalIgnoreCase)
             : value.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
     static bool SameDriver(string first, string second)
     {
-        return string.Equals(Normalize(first), Normalize(second),
+        return string.Equals(SearchKey(first), SearchKey(second),
             StringComparison.OrdinalIgnoreCase);
     }
 
@@ -509,19 +517,32 @@ class Program
         }
     }
 
+    // Порівняння логінів: однакові символи Unicode та регістр.
+    static bool SameLogin(string first, string second)
+    {
+        if (!IsWellFormedText(first) || !IsWellFormedText(second)) return false;
+        return string.Equals(first.Normalize(NormalizationForm.FormC),
+            second.Normalize(NormalizationForm.FormC), StringComparison.OrdinalIgnoreCase);
+    }
+
     static int FindUser(string login)
     {
         for (int i = 0; i < userCount; i++)
-            if (string.Equals(logins[i], login, StringComparison.OrdinalIgnoreCase))
-                return i;
+            if (SameLogin(logins[i], login)) return i;
         return -1;
     }
 
     static bool ValidLogin(string login)
     {
+        if (!IsWellFormedText(login)) return false;
+        login = login.Normalize(NormalizationForm.FormC);
         if (login.Length < 3 || login.Length > 20) return false;
-        foreach (char c in login)
-            if (char.IsWhiteSpace(c) || char.IsControl(c)) return false;
+        foreach (Rune rune in login.EnumerateRunes())
+        {
+            UnicodeCategory category = Rune.GetUnicodeCategory(rune);
+            if (Rune.IsWhiteSpace(rune) || category == UnicodeCategory.Control ||
+                category == UnicodeCategory.Format) return false;
+        }
         return true;
     }
 
@@ -568,7 +589,7 @@ class Program
             return false;
         }
         string name = ReadText("Прізвище та ім'я: ", true);
-        AddUser(login, name, password, UserRole);
+        AddUser(login.Normalize(NormalizationForm.FormC), name, password, UserRole);
         Console.WriteLine("Користувача створено. Тепер увійдіть.");
         return true;
     }
@@ -787,7 +808,7 @@ class Program
                         ParseFileInt(p[2], out hash) && IsValidText(name, true) &&
                         (role == AdminRole || role == UserRole) && bool.TryParse(p[5], out active), up, number);
                     for (int j = 0; j < uc; j++)
-                        CheckFileRow(ui[j] != id && !string.Equals(ul[j], login, StringComparison.OrdinalIgnoreCase), up, number);
+                        CheckFileRow(ui[j] != id && !SameLogin(ul[j], login), up, number);
                     ui[uc] = id; ul[uc] = login; uh[uc] = hash; un[uc] = name; ur[uc] = role; ua[uc] = active;
                     if (role == AdminRole && active) hasAdmin = true;
                     uc++;
@@ -2054,12 +2075,18 @@ class Program
             AddUser("student", "Тестовий Користувач", "test123", UserRole);
             CheckTest("Ролі користувачів", RequireAdmin(admin) && !RequireAdmin(FindUser("student")), ref passed, ref total);
             CheckTest("Відбиток пароля", PasswordHash("test123") == hashes[FindUser("student")] && PasswordHash("wrong") != hashes[FindUser("student")], ref passed, ref total);
+            CheckTest("Межі довжини логіна", ValidLogin("abc") && ValidLogin(new string('a', 20)) && !ValidLogin("ab") && !ValidLogin(new string('a', 21)), ref passed, ref total);
+            CheckTest("Логін без невидимих символів", !ValidLogin("ab\u200Bcd") && !ValidLogin("ab cd") && !ValidLogin("ab\uD800cd") && ValidLogin("студент_1"), ref passed, ref total);
+            CheckTest("Еквівалентність логінів Unicode", SameLogin("Їжак", "І\u0308ЖАК") && FindUser("STUDENT") == FindUser("student") && !SameLogin("admin", "student"), ref passed, ref total);
             CheckTest("Нормалізація", Normalize("  Коваль   Іван  ") == "Коваль Іван", ref passed, ref total);
             CheckTest("Unicode NFC", Normalize("  І\u0308жак\tІван  ") == "Їжак Іван", ref passed, ref total);
             CheckTest("Ім’я з комбінованою літерою", IsValidText("І\u0308жак Іван", true), ref passed, ref total);
             CheckTest("Некоректний UTF-16", !IsValidText("А\uD800Б", true) && !IsValidText("А\uDC00Б", false), ref passed, ref total);
             CheckTest("Перевірка імені", IsValidText("Коваль Іван", true) && !IsValidText("123", true) && !IsValidText("А", true), ref passed, ref total);
             CheckTest("Пошук без регістру", TextMatches("Коваль Іван", "кОвАлЬ", false) && TextMatches("Коваль Іван", "ков", true) && !TextMatches("Коваль Іван", "іван", true), ref passed, ref total);
+            CheckTest("Пошук різних апострофів", TextMatches("Лук’яненко Іван", "лук'ян", true) && TextMatches("вул. Лукʼянівська", "лук‘ян", false), ref passed, ref total);
+            CheckTest("Пошук порожнього рядка", !TextMatches("Коваль", "   ", false) && !TextMatches("Коваль", "", true), ref passed, ref total);
+            CheckTest("Групування імен з апострофом", SameDriver("Лук’яненко Іван", "  лук'яненко  іван ") && !SameDriver("Лук’яненко Іван", "Лук’яненко Петро"), ref passed, ref total);
             CheckTest("Ширина таблиці", Fit("123456789", 6) == "123..." && Fit("А", 3).Length == 3, ref passed, ref total);
             CheckTest("Дубль у довіднику", !AddPaymentValue("  готівка  "), ref passed, ref total);
             int savedCatId = nextCatId, savedCatCount = catCount;
