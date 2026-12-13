@@ -4,6 +4,13 @@ using System.Globalization;
 
 class Program
 {
+    const int CatCapacity = 20;
+    static int[] catIds = new int[CatCapacity];
+    static string[] catNames = new string[CatCapacity];
+    static bool[] catActive = new bool[CatCapacity];
+    static int catCount = 0;
+    static int nextCatId = 1;
+
     // Пошук поїздок за умовою
     static void SearchRides(int[] ids, string[] drivers,
         DateTime[] dates, string[] pickupAddresses,
@@ -76,7 +83,7 @@ class Program
                     $"{pickupAddresses[i]} | " +
                     $"{destinationAddresses[i]} | " +
                     $"{distances[i]:F2} | {rates[i]:F2} | " +
-                    $"{paymentIds[i]} | {cost:F2}");
+                    $"{CategoryName(paymentIds[i])} | {cost:F2}");
 
                 found++;
             }
@@ -208,9 +215,7 @@ class Program
         destinationAddresses[index] = EditText("Адреса призначення", destinationAddresses[index]);
         distances[index] = EditDouble("Відстань, км", distances[index], 0.1, 1000);
         rates[index] = EditDouble("Тариф за км, грн", rates[index], 1, 1000);
-        paymentIds[index] = EditInt(
-            "Оплата (1 — готівка, 2 — картка, 3 — онлайн)",
-            paymentIds[index], 1, 3);
+        paymentIds[index] = EditPayment(paymentIds[index]);
 
         Console.WriteLine($"Поїздку №{id} змінено.");
         Console.WriteLine($"Вартість: {CalculateRideCost(distances[index], rates[index]):F2} грн");
@@ -396,6 +401,7 @@ class Program
 
         int rideCount = 0;
         int nextId = 1;
+        InitializePayments();
 
         while (running)
         {
@@ -434,6 +440,13 @@ class Program
                     break;
 
                 case "6":
+                    ShowPaymentGrid(paymentIds, dates, distances, rideCount);
+                    break;
+
+                case "16":
+                    PaymentMenu();
+                    break;
+
                 case "7":
                 case "8":
                 case "9":
@@ -493,7 +506,7 @@ class Program
         Console.WriteLine("3 — Знайти поїздку");
         Console.WriteLine("4 — Змінити поїздку");
         Console.WriteLine("5 — Видалити поїздку");
-        Console.WriteLine("6 — Зведена таблиця (поки не зроблено)");
+        Console.WriteLine("6 — Зведена таблиця");
         Console.WriteLine("7 — Зберегти у файл (поки не зроблено)");
         Console.WriteLine("8 — Завантажити з файлу (поки не зроблено)");
         Console.WriteLine("9 — Експорт CSV (поки не зроблено)");
@@ -503,6 +516,7 @@ class Program
         Console.WriteLine("13 — Таблиця вартості");
         Console.WriteLine("14 — Завантаженість водіїв");
         Console.WriteLine("15 — Підсумки поїздок");
+        Console.WriteLine("16 — Довідник способів оплати");
         Console.WriteLine("0 — Вихід");
         Console.Write("Ваш вибір: ");
     }
@@ -808,6 +822,12 @@ class Program
             return;
         }
 
+        if (!HasActivePayments())
+        {
+            Console.WriteLine("Немає активних способів оплати. Відкрийте довідник (пункт 16).");
+            return;
+        }
+
         string driver = ReadText("Водій: ");
 
         DateTime date = ReadDate("Дата й час (дд.мм.рррр гг:хх): ");
@@ -818,9 +838,9 @@ class Program
         double distance = ReadDouble("Відстань, км: ", 0.1, 1000);
         double rate = ReadDouble("Тариф за км, грн: ", 1, 1000);
 
-        int payment = ReadInt(
-            "Спосіб оплати (1 — готівка, 2 — картка, 3 — онлайн): ",
-            1, 3);
+        int payment = ChoosePayment();
+        if (payment == -1)
+            return;
 
         ids[rideCount] = nextId;
         drivers[rideCount] = driver;
@@ -854,7 +874,7 @@ class Program
         Console.WriteLine(
             $"{"№",4} {"Водій",-20} {"Дата й час",-18} " +
             $"{"Подача",-25} {"Призначення",-25} " +
-            $"{"Км",8} {"Тариф",8} {"Оплата",8} {"Сума",10}");
+            $"{"Км",8} {"Тариф",8} {"Оплата",-16} {"Сума",10}");
 
         Console.WriteLine(new string('-', 134));
 
@@ -868,7 +888,7 @@ class Program
                 $"{pickupAddresses[i],-25} " +
                 $"{destinationAddresses[i],-25} " +
                 $"{distances[i],8:F2} {rates[i],8:F2} " +
-                $"{paymentIds[i],8} {cost,10:F2}");
+                $"{CategoryName(paymentIds[i]),-16} {cost,10:F2}");
         }
 
         Console.WriteLine($"\nУсього поїздок: {rideCount}");
@@ -918,7 +938,17 @@ class Program
 
         double[] testDistances = { 5, 8, 3, 12, 6, 10 };
         double[] testRates = { 15, 20, 15, 18, 20, 18 };
-        int[] testPayments = { 1, 2, 3, 1, 2, 3 };
+        int[] activeIds = new int[CatCapacity];
+        int activeCount = 0;
+        for (int i = 0; i < catCount; i++)
+            if (catActive[i])
+                activeIds[activeCount++] = catIds[i];
+
+        if (activeCount == 0)
+        {
+            Console.WriteLine("Немає активних способів оплати.");
+            return;
+        }
 
         DateTime testDate = DateTime.Today.AddDays(-1);
 
@@ -931,7 +961,7 @@ class Program
             destinationAddresses[rideCount] = testDestination[i];
             distances[rideCount] = testDistances[i];
             rates[rideCount] = testRates[i];
-            paymentIds[rideCount] = testPayments[i];
+            paymentIds[rideCount] = activeIds[i % activeCount];
 
                        rideCount++;
             nextId++;
@@ -1011,4 +1041,212 @@ class Program
         else
             Console.WriteLine($"{"Загальний виторг",-25} {grandTotal,15:F2}");
     }          
+
+    // Довідник: код залишається незмінним, навіть якщо позицію вимкнено.
+    static void InitializePayments()
+    {
+        if (catCount != 0) return;
+        AddPaymentValue("Готівка");
+        AddPaymentValue("Картка");
+        AddPaymentValue("Онлайн");
+    }
+
+    static bool AddPaymentValue(string name)
+    {
+        name = name.Trim();
+        if (name.Length < 2 || catCount >= CatCapacity)
+            return false;
+        for (int i = 0; i < catCount; i++)
+            if (string.Equals(catNames[i], name, StringComparison.OrdinalIgnoreCase))
+                return false;
+        catIds[catCount] = nextCatId++;
+        catNames[catCount] = name;
+        catActive[catCount] = true;
+        catCount++;
+        return true;
+    }
+
+    static int CategoryIndex(int id)
+    {
+        for (int i = 0; i < catCount; i++)
+            if (catIds[i] == id) return i;
+        return -1;
+    }
+
+    static string CategoryName(int id)
+    {
+        int index = CategoryIndex(id);
+        return index < 0 ? "(невідома)" : catNames[index];
+    }
+
+    static bool HasActivePayments()
+    {
+        for (int i = 0; i < catCount; i++)
+            if (catActive[i]) return true;
+        return false;
+    }
+
+    static void ShowPayments(bool activeOnly)
+    {
+        Console.WriteLine("\n=== Способи оплати ===");
+        Console.WriteLine($"{"Код",5} {"Назва",-25} Статус");
+        int shown = 0;
+        for (int i = 0; i < catCount; i++)
+        {
+            if (activeOnly && !catActive[i]) continue;
+            Console.WriteLine($"{catIds[i],5} {catNames[i],-25} {(catActive[i] ? "Активний" : "Вимкнений")}");
+            shown++;
+        }
+        if (shown == 0) Console.WriteLine("Немає доступних позицій.");
+    }
+
+    static void PaymentMenu()
+    {
+        while (true)
+        {
+            Console.WriteLine("\n=== Довідник способів оплати ===");
+            Console.WriteLine("1 — Переглянути всі позиції");
+            Console.WriteLine("2 — Додати спосіб оплати");
+            Console.WriteLine("3 — Вимкнути позицію");
+            Console.WriteLine("4 — Увімкнути позицію");
+            Console.WriteLine("0 — Назад");
+            int choice = ReadInt("Ваш вибір: ", 0, 4);
+            if (choice == 0) return;
+            if (choice == 1) ShowPayments(false);
+            else if (choice == 2)
+            {
+                if (catCount >= CatCapacity)
+                    Console.WriteLine("Довідник заповнений.");
+                else if (AddPaymentValue(ReadText("Назва способу оплати: ")))
+                    Console.WriteLine("Спосіб оплати додано.");
+                else
+                    Console.WriteLine("Така назва вже існує або некоректна.");
+            }
+            else
+            {
+                ShowPayments(false);
+                int index = CategoryIndex(ReadInt("Код позиції: ", 1, int.MaxValue));
+                if (index < 0) Console.WriteLine("Позицію не знайдено.");
+                else
+                {
+                    catActive[index] = choice == 4;
+                    Console.WriteLine(catActive[index] ? "Позицію увімкнено." : "Позицію вимкнено.");
+                }
+            }
+        }
+    }
+
+    static int ChoosePayment()
+    {
+        if (!HasActivePayments())
+        {
+            Console.WriteLine("Немає активних способів оплати. Додайте або увімкніть позицію в довіднику.");
+            return -1;
+        }
+        ShowPayments(true);
+        while (true)
+        {
+            int id = ReadInt("Код способу оплати: ", 1, int.MaxValue);
+            int index = CategoryIndex(id);
+            if (index >= 0 && catActive[index]) return id;
+            Console.WriteLine("Оберіть код активної позиції.");
+        }
+    }
+
+    static int EditPayment(int current)
+    {
+        if (!HasActivePayments())
+        {
+            Console.WriteLine("Немає активних способів оплати. Стару оплату збережено.");
+            return current;
+        }
+        ShowPayments(true);
+        while (true)
+        {
+            Console.Write($"Спосіб оплати [{CategoryName(current)}]: ");
+            string input = (Console.ReadLine() ?? "").Trim();
+            if (input.Length == 0) return current;
+            if (int.TryParse(input, out int id))
+            {
+                int index = CategoryIndex(id);
+                if (index >= 0 && catActive[index]) return id;
+            }
+            Console.WriteLine("Введіть код активної позиції або натисніть Enter.");
+        }
+    }
+
+    // Рядки — способи оплати, стовпці — місяці вибраного року.
+    // Один метод будує обидва режими: кількість або суму відстаней.
+    static double[,] BuildGrid(int[] paymentIds, DateTime[] dates,
+        double[] distances, int rideCount, int year, bool sumMode)
+    {
+        double[,] grid = new double[catCount, 12];
+        for (int i = 0; i < rideCount; i++)
+        {
+            if (dates[i].Year != year) continue;
+            int row = CategoryIndex(paymentIds[i]);
+            int col = dates[i].Month - 1;
+            if (row >= 0 && col >= 0 && col < grid.GetLength(1))
+                grid[row, col] += sumMode ? distances[i] : 1;
+        }
+        return grid;
+    }
+
+    static string GridNumber(double value, bool sumMode)
+    {
+        return value.ToString(sumMode ? "F2" : "F0");
+    }
+
+    static void PrintPaymentGrid(double[,] grid, bool sumMode)
+    {
+        int rows = grid.GetLength(0);
+        int cols = grid.GetLength(1);
+        double[] colTotals = new double[cols];
+        double grandTotal = 0;
+        Console.Write($"{"Спосіб оплати",-25}");
+        for (int j = 0; j < cols; j++) Console.Write($"{j + 1,9}");
+        Console.WriteLine($"{"Разом",12}");
+        for (int i = 0; i < rows; i++)
+        {
+            double rowTotal = 0;
+            Console.Write($"{catNames[i],-25}");
+            for (int j = 0; j < cols; j++)
+            {
+                double value = grid[i, j];
+                Console.Write($"{GridNumber(value, sumMode),9}");
+                rowTotal += value;
+                colTotals[j] += value;
+            }
+            Console.WriteLine($"{GridNumber(rowTotal, sumMode),12}");
+            grandTotal += rowTotal;
+        }
+        double columnSum = 0;
+        Console.Write($"{"Разом",-25}");
+        for (int j = 0; j < cols; j++)
+        {
+            Console.Write($"{GridNumber(colTotals[j], sumMode),9}");
+            columnSum += colTotals[j];
+        }
+        Console.WriteLine($"{GridNumber(grandTotal, sumMode),12}");
+        bool equal = Math.Abs(grandTotal - columnSum) <= 1e-8 * Math.Max(1, Math.Abs(grandTotal));
+        Console.WriteLine($"Сума рядків: {GridNumber(grandTotal, sumMode)}; сума стовпців: {GridNumber(columnSum, sumMode)}");
+        Console.WriteLine(equal ? "Перевірка підсумків: збігаються." : "Помилка підсумків.");
+    }
+
+    static void ShowPaymentGrid(int[] paymentIds, DateTime[] dates,
+        double[] distances, int rideCount)
+    {
+        if (rideCount == 0)
+        {
+            Console.WriteLine("Поїздок поки немає.");
+            return;
+        }
+        int year = ReadInt("Рік: ", 1, 9999);
+        Console.WriteLine("1 — Кількість поїздок");
+        Console.WriteLine("2 — Сумарна відстань, км");
+        bool sumMode = ReadInt("Режим: ", 1, 2) == 2;
+        Console.WriteLine($"\n=== Зведена таблиця за {year} рік: {(sumMode ? "відстань, км" : "кількість поїздок")} ===");
+        double[,] grid = BuildGrid(paymentIds, dates, distances, rideCount, year, sumMode);
+        PrintPaymentGrid(grid, sumMode);
+    }
 }
