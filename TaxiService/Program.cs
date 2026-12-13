@@ -993,6 +993,16 @@ class Program
         return true;
     }
 
+    // Перевірка початкового тексту CSV до нормалізації: керівні та невидимі символи не маскуємо пробілами.
+    static bool ValidCsvText(string value, bool driverName)
+    {
+        if (!IsWellFormedText(value)) return false;
+        foreach (char c in value)
+            if (char.IsControl(c) || char.GetUnicodeCategory(c) == UnicodeCategory.Format)
+                return false;
+        return IsValidText(Normalize(value), driverName);
+    }
+
     static string CsvPath()
     {
         Console.Write("Шлях до CSV (Enter — data/rides.csv): ");
@@ -1075,7 +1085,7 @@ class Program
                     {
                         driver = Normalize(f[1]); pickup = Normalize(f[3]); destination = Normalize(f[4]);
                         if (!ParseFileInt(f[0], out sourceId) || sourceId <= 0) reason = "некоректний номер";
-                        else if (!IsValidText(driver, true) || !IsValidText(pickup, false) || !IsValidText(destination, false))
+                        else if (!ValidCsvText(f[1], true) || !ValidCsvText(f[3], false) || !ValidCsvText(f[4], false))
                             reason = "некоректне ім'я або адреса";
                         else if (!DateTime.TryParseExact(f[2], FileDateFormat, FileCulture, DateTimeStyles.None, out date) || date > DateTime.Now)
                             reason = "некоректна дата";
@@ -2293,6 +2303,20 @@ class Program
             ImportCsv("bad-encoding.csv", true, smallIds, smallDrivers, smallDates, smallPickups,
                 smallDestinations, smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext);
             CheckTest("CSV: пошкоджений UTF-8 не змінює дані", smallCount == beforeCsvCount && smallNext == beforeCsvNext && smallIds[0] == beforeCsvId, ref passed, ref total);
+            CheckTest("CSV: керівні та невидимі символи відхиляються",
+                !ValidCsvText("Коваль\tІван", true) && !ValidCsvText("вул.\u200BМиру", false) &&
+                !ValidCsvText("вул.\u0000Миру", false) && ValidCsvText("  вул.  Миру  ", false), ref passed, ref total);
+            string csvQuotedAddress = "вул. Миру; буд. \"А\"";
+            string csvDate = start.ToString(FileDateFormat, FileCulture);
+            string csvGood = "1;Коваль Іван;" + csvDate + ";" + Escape(csvQuotedAddress) + ";Вокзал;5;15;1";
+            string csvBadText = "2;Коваль Іван;" + csvDate + ";вул.\u200BМиру;Вокзал;5;15;1";
+            string csvBadPayment = "3;Коваль Іван;" + csvDate + ";Подача;Вокзал;5;15;999999";
+            string csvBadNumber = "4;Коваль Іван;" + csvDate + ";Подача;Вокзал;NaN;15;1";
+            File.WriteAllText("mixed.csv", CsvHeader + "\n" + csvBadText + "\n" + csvGood + "\n" + csvBadPayment + "\n" + csvBadNumber + "\n");
+            ImportCsv("mixed.csv", true, smallIds, smallDrivers, smallDates, smallPickups,
+                smallDestinations, smallDistances, smallRates, smallPayments, ref smallCount, ref smallNext);
+            CheckTest("CSV: імпорт пропускає пошкоджені поля", smallCount == 1 && smallNext == beforeCsvNext + 1 && smallIds[0] == beforeCsvNext, ref passed, ref total);
+            CheckTest("CSV: адреса з лапками та роздільником збережена", smallPickups[0] == csvQuotedAddress && smallDistances[0] == 5 && smallRates[0] == 15 && smallPayments[0] == 1, ref passed, ref total);
             Console.WriteLine($"\nУспішно: {passed}/{total}");
             return passed == total ? 0 : 1;
         }
